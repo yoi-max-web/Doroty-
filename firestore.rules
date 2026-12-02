@@ -1,0 +1,353 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'yoimarserrano44@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSha256(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasRole(uid, roleName) {
+      return exists(/databases/$(database)/documents/usuarios/$(uid)) &&
+        get(/databases/$(database)/documents/usuarios/$(uid)).data.rol == roleName;
+    }
+
+    function isValidGroup(group) {
+      return group is string && group in ['6°A', '7°B', '8°A', '9°B', '10°A', '11°A'];
+    }
+
+    function isValidPeriod(period) {
+      return period is string && period in ['Periodo 1', 'Periodo 2', 'Periodo 3', 'Periodo 4'];
+    }
+
+    function isValidPerformance(perf) {
+      return perf is string && perf in ['Superior', 'Alto', 'Básico', 'Bajo'];
+    }
+
+    function isValidRecordStatus(status) {
+      return status is string && status in ['Pendiente de Revisión', 'Revisado', 'Incluido en Boletín'];
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidPreferences(prefs) {
+      return prefs is map &&
+        prefs.keys().hasAll(['lecturaAmplia', 'mostrarSaludoPersonalizado', 'periodoActivo']) &&
+        prefs.keys().hasOnly(['lecturaAmplia', 'mostrarSaludoPersonalizado', 'periodoActivo']) &&
+        prefs.lecturaAmplia is bool &&
+        prefs.mostrarSaludoPersonalizado is bool &&
+        isValidPeriod(prefs.periodoActivo);
+    }
+
+    function isValidUsuario(data) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'email', 'rol', 'assignedGroup',
+          'mainSubject', 'preferences', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.rol is string &&
+        (
+          (
+            data.rol == 'asignatura' &&
+            data.keys().hasOnly([
+              'uid', 'fullName', 'email', 'rol', 'assignedGroup',
+              'mainSubject', 'preferences', 'createdAt', 'updatedAt'
+            ])
+          ) ||
+          (
+            data.rol == 'titular' &&
+            data.keys().hasOnly([
+              'uid', 'fullName', 'email', 'rol', 'assignedGroup',
+              'mainSubject', 'preferences', 'codigoTitular', 'createdAt', 'updatedAt'
+            ]) &&
+            'codigoTitular' in data &&
+            data.codigoTitular is string &&
+            data.codigoTitular == 'Doroty2026'
+          )
+        ) &&
+        isValidGroup(data.assignedGroup) &&
+        data.mainSubject is string && data.mainSubject.size() >= 2 && data.mainSubject.size() <= 60 &&
+        isValidPreferences(data.preferences) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTitularLookup(data) {
+      return data.keys().hasAll(['uid', 'nombre', 'grupoAsignado', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'nombre', 'grupoAsignado', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.nombre is string && data.nombre.size() >= 2 && data.nombre.size() <= 120 &&
+        isValidGroup(data.grupoAsignado) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'studentDoc', 'fullName', 'group', 'guardianName',
+          'createdByUid', 'directorUid', 'directorEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentDoc', 'fullName', 'group', 'guardianName',
+          'createdByUid', 'directorUid', 'directorEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentDoc) && data.studentDoc.size() >= 3 && data.studentDoc.size() <= 40 &&
+        data.fullName is string && data.fullName.size() >= 3 && data.fullName.size() <= 120 &&
+        isValidGroup(data.group) &&
+        data.guardianName is string && data.guardianName.size() >= 2 && data.guardianName.size() <= 120 &&
+        isValidId(data.createdByUid) &&
+        isValidId(data.directorUid) &&
+        data.directorEmail is string && data.directorEmail.size() >= 5 && data.directorEmail.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicRecord(data) {
+      return data.keys().hasAll([
+          'studentDoc', 'studentName', 'group', 'subject', 'period',
+          'score', 'performance', 'attendance', 'achievements', 'observations',
+          'senderUid', 'senderName', 'recipientUid', 'recipientEmail',
+          'submissionDate', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentDoc', 'studentName', 'group', 'subject', 'period',
+          'score', 'performance', 'attendance', 'achievements', 'observations',
+          'senderUid', 'senderName', 'recipientUid', 'recipientEmail',
+          'submissionDate', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.studentDoc) && data.studentDoc.size() >= 3 && data.studentDoc.size() <= 40 &&
+        data.studentName is string && data.studentName.size() >= 3 && data.studentName.size() <= 120 &&
+        isValidGroup(data.group) &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 60 &&
+        isValidPeriod(data.period) &&
+        (data.score is float || data.score is int) && data.score >= 1.0 && data.score <= 5.0 &&
+        isValidPerformance(data.performance) &&
+        data.attendance is string && data.attendance.size() >= 1 && data.attendance.size() <= 12 &&
+        data.achievements is string && data.achievements.size() >= 4 && data.achievements.size() <= 1200 &&
+        data.observations is string && data.observations.size() <= 1200 &&
+        isValidId(data.senderUid) &&
+        data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 120 &&
+        isValidId(data.recipientUid) &&
+        data.recipientEmail is string && data.recipientEmail.size() >= 5 && data.recipientEmail.size() <= 160 &&
+        data.submissionDate is string && data.submissionDate.size() <= 16 && data.submissionDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        isValidRecordStatus(data.status) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientUid', 'title', 'detail', 'read', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['recipientUid', 'title', 'detail', 'read', 'createdAt', 'updatedAt']) &&
+        isValidId(data.recipientUid) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.detail is string && data.detail.size() >= 2 && data.detail.size() <= 300 &&
+        data.read is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Blocks
+    // -------------------------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list, write: if false;
+    }
+
+    // Perfiles y roles de usuario ('asignatura' | 'titular')
+    match /usuarios/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUsuario(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUsuario(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().rol == existing().rol &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'assignedGroup', 'mainSubject', 'preferences', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Resolución puntual de UID del titular por hash SHA-256 del correo (sin list)
+    match /titularesLookup/{emailHash} {
+      allow get: if isSignedIn() && isValidSha256(emailHash);
+      allow list: if false;
+      allow create, update: if isSignedIn() &&
+        isValidSha256(emailHash) &&
+        isValidTitularLookup(incoming()) &&
+        incoming().updatedAt == request.time &&
+        hasRole(request.auth.uid, 'titular');
+      allow delete: if false;
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isSignedIn() && (
+        existing().createdByUid == request.auth.uid ||
+        existing().directorUid == request.auth.uid ||
+        hasRole(request.auth.uid, 'asignatura') ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().createdByUid == request.auth.uid ||
+        existing().directorUid == request.auth.uid
+      );
+      allow create: if isValidId(studentId) &&
+        isSignedIn() &&
+        isValidStudent(incoming()) &&
+        incoming().studentDoc == studentId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        hasRole(request.auth.uid, 'asignatura') &&
+        hasRole(incoming().directorUid, 'titular');
+      allow update: if isValidId(studentId) &&
+        isSignedIn() &&
+        isValidStudent(incoming()) &&
+        (existing().createdByUid == request.auth.uid || existing().directorUid == request.auth.uid || isAdmin()) &&
+        incoming().studentDoc == existing().studentDoc &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().directorUid == existing().directorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'group', 'guardianName', 'directorEmail', 'updatedAt'
+        ]);
+      allow delete: if isValidId(studentId) && isSignedIn() && (
+        existing().createdByUid == request.auth.uid || isAdmin()
+      );
+    }
+
+    match /academicRecords/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && (
+        existing().senderUid == request.auth.uid ||
+        existing().recipientUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().senderUid == request.auth.uid ||
+        existing().recipientUid == request.auth.uid
+      );
+      allow create: if isValidId(recordId) &&
+        isSignedIn() &&
+        isValidAcademicRecord(incoming()) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().status == 'Pendiente de Revisión' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        hasRole(request.auth.uid, 'asignatura') &&
+        hasRole(incoming().recipientUid, 'titular') &&
+        existsAfter(/databases/$(database)/documents/students/$(incoming().studentDoc));
+      allow update: if isValidId(recordId) &&
+        isSignedIn() &&
+        isValidAcademicRecord(incoming()) &&
+        (existing().status != 'Incluido en Boletín' || isAdmin()) &&
+        incoming().studentDoc == existing().studentDoc &&
+        incoming().senderUid == existing().senderUid &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().recipientUid == request.auth.uid &&
+            hasRole(request.auth.uid, 'titular') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            existing().senderUid == request.auth.uid &&
+            hasRole(request.auth.uid, 'asignatura') &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'score', 'performance', 'attendance', 'achievements', 'observations', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(recordId) && isSignedIn() && (
+        (existing().senderUid == request.auth.uid && existing().status != 'Incluido en Boletín') ||
+        isAdmin()
+      );
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (
+        existing().recipientUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && existing().recipientUid == request.auth.uid;
+      allow create: if isValidId(notificationId) &&
+        isSignedIn() &&
+        isValidNotification(incoming()) &&
+        incoming().read == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().recipientUid == request.auth.uid ||
+          (
+            hasRole(request.auth.uid, 'asignatura') &&
+            hasRole(incoming().recipientUid, 'titular')
+          )
+        );
+      allow update: if isValidId(notificationId) &&
+        isSignedIn() &&
+        isValidNotification(incoming()) &&
+        existing().recipientUid == request.auth.uid &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow delete: if isValidId(notificationId) && isSignedIn() && (
+        existing().recipientUid == request.auth.uid || isAdmin()
+      );
+    }
+  }
+}

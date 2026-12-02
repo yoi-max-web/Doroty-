@@ -1,0 +1,91 @@
+/* ==========================================================================
+   EduReport — I.E. Doroty Barrientos
+   Design Tokens & Institutional Color System
+   ========================================================================== */
+
+:root {
+  /* Institutional Brand Palette (from brand reference) */
+  --azul-institucional: #1a2a6b;
+  --azul-institucional-deep: #0e2063;
+  --azul-institucional-mid: #163082;
+  --azul-primario: #2e86eb;
+  --azul-primario-dark: #0e54c4;
+  --azul-primario-light: #4aa3ff;
+  --morado-educativo: #8e44ad;
+  --morado-suave: #f4ecf8;
+  --amarillo-acento: #ffd93d;
+  --amarillo-hover: #f5c614;
+  --amarillo-texto: #142257;
+  --celeste-claro: #e6f2ff;
+  --celeste-banner-start: #eff6ff;
+  --celeste-banner-end: #e3efff;
+
+  /* Surfaces & Neutrals */
+  --bg-app: #f4f8ff;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fbff;
+  --bg-input: #f9fbff;
+  --border-subtle: #dbe6f5;
+  --border-default: #c7d8ef;
+  --border-focus: #2e86eb;
+
+  /* Text Hierarchy */
+  --text-primary: #142157;
+  --text-secondary: #3b4b75;
+  --text-muted: #64749b;
+  --text-light: #ffffff;
+
+  /* Semantic Status Colors */
+  --status-success-bg: #e7f8ef;
+  --status-success-text: #137a46;
+  --status-success-border: #b8ebd0;
+
+  --status-warning-bg: #fff8dc;
+  --status-warning-text: #946200;
+  --status-warning-border: #fce48c;
+
+  --status-info-bg: #e8f2ff;
+  --status-info-text: #1656b8;
+  --status-info-border: #c2dcff;
+
+  --status-danger-bg: #fdecec;
+  --status-danger-text: #b4232c;
+  --status-danger-border: #f8c6c9;
+
+  /* Shadows */
+  --shadow-card: 0 12px 32px rgba(26, 42, 107, 0.08), 0 2px 8px rgba(26, 42, 107, 0.04);
+  --shadow-card-hover: 0 16px 36px rgba(26, 42, 107, 0.12), 0 4px 12px rgba(46, 134, 235, 0.08);
+  --shadow-auth: 0 20px 50px rgba(15, 33, 103, 0.14), 0 4px 16px rgba(46, 134, 235, 0.08);
+  --shadow-btn-blue: 0 8px 20px rgba(21, 90, 204, 0.28);
+  --shadow-btn-yellow: 0 6px 16px rgba(245, 183, 0, 0.28);
+  --shadow-dropdown: 0 14px 34px rgba(16, 32, 86, 0.16);
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-pill: 9999px;
+
+  /* Typography */
+  --font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Layout */
+  --sidebar-width: 262px;
+  --topbar-height: 70px;
+
+  /* Motion */
+  --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 160ms;
+  --duration-normal: 240ms;
+}
+
+/* Optional High-Legibility Mode controlled from Configuración */
+html.high-legibility {
+  font-size: 17px;
+}
+html.high-legibility .data-table td,
+html.high-legibility .data-table th {
+  padding-top: 15px;
+  padding-bottom: 15px;
+}

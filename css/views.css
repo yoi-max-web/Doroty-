@@ -1,0 +1,606 @@
+/* ==========================================================================
+   EduReport — Vistas Internas (Inicio, Enviar Datos, Información Recibida,
+   Boletines, Configuración)
+   ========================================================================== */
+
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.page-header__title {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--azul-institucional);
+}
+
+.page-header__subtitle {
+  margin: 0;
+  font-size: 0.94rem;
+  color: var(--text-secondary);
+}
+
+/* Inicio: Quick Workflow Grid & Recent Activity */
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-bottom: 26px;
+}
+
+.quick-card {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+}
+
+.quick-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quick-card__icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.quick-card__icon--blue {
+  background-color: #e6f2ff;
+  color: var(--azul-primario-dark);
+}
+
+.quick-card__icon--purple {
+  background-color: var(--morado-suave);
+  color: var(--morado-educativo);
+}
+
+.quick-card__icon--yellow {
+  background-color: #fff6cf;
+  color: #9e6b00;
+}
+
+.quick-card__stat {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: var(--azul-institucional);
+  line-height: 1;
+}
+
+.quick-card__title {
+  margin: 0 0 4px;
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: var(--azul-institucional);
+}
+
+.quick-card__desc {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.quick-card__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--azul-primario);
+}
+
+.section-card {
+  padding: 24px;
+}
+
+.section-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.section-card__title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--azul-institucional);
+}
+
+/* Enviar Datos — Card-based Academic Submission Form */
+.submit-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.form-section-card {
+  padding: 24px;
+}
+
+.form-section-card--full {
+  grid-column: 1 / -1;
+}
+
+.form-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eaf0fa;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--azul-institucional);
+}
+
+.form-section-title__icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background-color: var(--celeste-claro);
+  color: var(--azul-primario-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.form-fields-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-fields-2col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.form-fields-3col {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.grade-preview-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background-color: #f3f8ff;
+  border: 1px solid #d5e5fb;
+}
+
+.grade-preview-strip__label {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.form-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+
+/* Información Recibida — Toolbar & Responsive Data Table */
+.filter-toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.6fr) repeat(3, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.search-input-wrap {
+  position: relative;
+}
+
+.search-input-wrap svg {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.search-input-wrap .form-control {
+  padding-left: 40px;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 14px;
+  border: 1px solid #e2ecfa;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 780px;
+  background-color: #ffffff;
+}
+
+.data-table th {
+  padding: 13px 16px;
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--azul-institucional);
+  background-color: #eef5ff;
+  border-bottom: 1.5px solid #d5e5fb;
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 13px 16px;
+  font-size: 0.89rem;
+  color: var(--text-primary);
+  border-bottom: 1px solid #eef3fb;
+  vertical-align: middle;
+}
+
+.data-table tbody tr {
+  transition: background-color 140ms ease;
+}
+
+.data-table tbody tr:hover {
+  background-color: #f7faff;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.student-cell__name {
+  font-weight: 600;
+  color: var(--azul-institucional);
+  display: block;
+}
+
+.student-cell__meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.table-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.empty-state {
+  padding: 46px 20px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.empty-state svg {
+  width: 44px;
+  height: 44px;
+  color: var(--azul-primario);
+  margin: 0 auto 12px;
+  opacity: 0.85;
+}
+
+.empty-state h4 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  color: var(--azul-institucional);
+}
+
+.empty-state p {
+  margin: 0 0 16px;
+  font-size: 0.9rem;
+}
+
+/* Boletines View */
+.boletin-controls {
+  display: grid;
+  grid-template-columns: 150px 160px 1fr auto;
+  gap: 14px;
+  align-items: end;
+  padding: 20px 24px;
+  margin-bottom: 22px;
+}
+
+.boletin-sheet {
+  padding: 28px;
+}
+
+.boletin-sheet__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding-bottom: 20px;
+  border-bottom: 2px solid #e4eefc;
+  margin-bottom: 22px;
+}
+
+.boletin-sheet__school {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.boletin-sheet__crest {
+  width: 54px;
+  height: 60px;
+  object-fit: contain;
+}
+
+.boletin-sheet__title {
+  margin: 0 0 2px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--azul-institucional);
+}
+
+.boletin-sheet__subtitle {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.boletin-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  padding: 16px;
+  border-radius: 14px;
+  background-color: #f4f8ff;
+  border: 1px solid #dbe8fb;
+  margin-bottom: 22px;
+}
+
+.boletin-meta-item__label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.boletin-meta-item__value {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--azul-institucional);
+}
+
+.boletin-summary-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e6effc;
+}
+
+/* Configuración View */
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 22px;
+}
+
+.settings-card {
+  padding: 24px;
+}
+
+.profile-banner-card {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e8f0fc;
+  margin-bottom: 20px;
+}
+
+.profile-banner-card__avatar {
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #16296b 0%, #2e86eb 100%);
+  color: #ffffff;
+  font-size: 1.45rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid #eef3fb;
+}
+
+.toggle-row:last-child {
+  border-bottom: none;
+}
+
+.toggle-row__title {
+  margin: 0 0 2px;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--azul-institucional);
+}
+
+.toggle-row__desc {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 48px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch-slider {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  background-color: #cddaf0;
+  border-radius: var(--radius-pill);
+  transition: background-color 180ms ease;
+}
+
+.switch-slider::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.16);
+  transition: transform 180ms var(--ease-smooth);
+}
+
+.switch input:checked + .switch-slider {
+  background-color: var(--azul-primario);
+}
+
+.switch input:checked + .switch-slider::before {
+  transform: translateX(20px);
+}
+
+/* Detail Modal Content */
+.detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.detail-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background-color: #f6f9ff;
+  border: 1px solid #e2ecfb;
+}
+
+.detail-box__label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.detail-box__value {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--azul-institucional);
+}
+
+/* Print styles for Boletín export */
+@media print {
+  .sidebar,
+  .topbar,
+  .boletin-controls,
+  .page-header,
+  .no-print {
+    display: none !important;
+  }
+
+  .main-layout {
+    margin-left: 0 !important;
+  }
+
+  .main-content {
+    padding: 0 !important;
+  }
+
+  .boletin-sheet {
+    box-shadow: none !important;
+    border: none !important;
+  }
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1080px) {
+  .quick-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .submit-form-grid,
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .boletin-controls {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .boletin-controls .btn {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 680px) {
+  .quick-grid,
+  .form-fields-2col,
+  .form-fields-3col,
+  .filter-toolbar,
+  .boletin-controls,
+  .boletin-meta-grid,
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .boletin-sheet,
+  .section-card,
+  .form-section-card,
+  .settings-card {
+    padding: 18px;
+  }
+}

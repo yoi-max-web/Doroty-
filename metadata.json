@@ -1,0 +1,6 @@
+{
+  "name": "EduReport — I.E. Doroty Barrientos",
+  "description": "Plataforma web de gestión de información académica y elaboración de boletines para docentes de la Institución Educativa Doroty Barrientos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
