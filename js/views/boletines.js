@@ -349,29 +349,41 @@ export function renderBoletinesView(container, { navigateTo }) {
     );
   }
 
-  async function ensureValidBoletinBatchInFirestore(boletinId, overrideFields = {}) {
-    const uid = auth.currentUser?.uid;
-    if (!uid || !boletinId) return 'missing';
-    const batchRef = doc(db, 'boletines', boletinId);
-    const snap = await getDoc(batchRef);
-
+  function buildSafeBatchPayload(uid, overrideFields = {}) {
     const { completosCount, nextStatus } = computeBatchProgress();
-    const basePayload = {
+    const rawCant = Number(
+      overrideFields.cantidadEstudiantes ?? state.formCantidad ?? state.students.length ?? 8
+    );
+    const safeCantidad = Math.min(60, Math.max(1, Math.trunc(Number.isFinite(rawCant) ? rawCant : 8)));
+    const rawComp = Number(overrideFields.completosCount ?? completosCount);
+    const safeCompletos = Math.min(60, Math.max(0, Math.trunc(Number.isFinite(rawComp) ? rawComp : 0)));
+    const rawStatus = overrideFields.status ?? nextStatus;
+    const safeStatus = ['borrador', 'completo', 'generado'].includes(rawStatus)
+      ? rawStatus
+      : 'borrador';
+
+    return {
       ownerUid: uid,
-      grado: truncateText(overrideFields.grado ?? state.formGrado, 30),
-      seccion: truncateText(overrideFields.seccion ?? state.formSeccion, 20),
+      grado: truncateText(overrideFields.grado ?? state.formGrado, 30) || GRADOS_BOLETIN[0],
+      seccion: truncateText(overrideFields.seccion ?? state.formSeccion, 20) || 'U',
       momento: MOMENTO_PEDAGOGICO,
-      cantidadEstudiantes: Number(
-        overrideFields.cantidadEstudiantes ?? state.formCantidad ?? state.students.length ?? 8
-      ),
-      completosCount: Number(overrideFields.completosCount ?? completosCount),
-      status: overrideFields.status ?? nextStatus,
+      cantidadEstudiantes: safeCantidad,
+      completosCount: safeCompletos,
+      status: safeStatus,
       indicadoresBase: cloneIndicadoresBase(
         overrideFields.indicadoresBase ?? state.indicadoresBase
       ),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+  }
+
+  async function ensureValidBoletinBatchInFirestore(boletinId, overrideFields = {}) {
+    const uid = auth.currentUser?.uid;
+    if (!uid || !boletinId) return 'missing';
+    const batchRef = doc(db, 'boletines', boletinId);
+    const snap = await getDoc(batchRef);
+    const basePayload = buildSafeBatchPayload(uid, overrideFields);
 
     if (!snap.exists()) {
       await setDoc(batchRef, basePayload);
@@ -387,38 +399,72 @@ export function renderBoletinesView(container, { navigateTo }) {
     return 'valid';
   }
 
+  async function updateOrRecreateBoletinBatch(boletinId, updateFields, overrideFields = {}) {
+    const uid = auth.currentUser?.uid;
+    if (!uid || !boletinId) return;
+    const batchRef = doc(db, 'boletines', boletinId);
+    const mergedOverrides = { ...overrideFields, ...updateFields };
+    const batchStatus = await ensureValidBoletinBatchInFirestore(boletinId, mergedOverrides);
+    if (batchStatus !== 'valid') return;
+
+    try {
+      await updateDoc(batchRef, {
+        ...updateFields,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      const isPermDenied =
+        error?.code === 'permission-denied' ||
+        String(error?.message || '').toLowerCase().includes('permission');
+      if (!isPermDenied) throw error;
+
+      const snap = await getDoc(batchRef);
+      if (snap.exists() && snap.data()?.ownerUid === uid) {
+        const cleanPayload = buildSafeBatchPayload(uid, mergedOverrides);
+        await deleteDoc(batchRef);
+        await setDoc(batchRef, cleanPayload);
+        return;
+      }
+      throw error;
+    }
+  }
+
+  function buildEstudianteFields(est) {
+    const validation = getEstudianteValidation(est);
+    est.completo = validation.completo;
+
+    const cleanAreas = {};
+    for (const area of AREAS_SCHEMA) {
+      const a = est.areas?.[area.code] || {};
+      cleanAreas[area.code] = {
+        comp: truncateText(a.comp, 800),
+        ind: Array.from({ length: area.rows }, (_, i) => truncateText(a.ind?.[i], 600)),
+        escalas: Array.from({ length: area.rows }, (_, i) => truncateText(a.escalas?.[i], 20)),
+      };
+    }
+
+    return {
+      orden: Math.min(60, Math.max(1, Math.trunc(Number(est.orden) || 1))),
+      nombre: truncateText(est.nombre, 140),
+      observaciones: truncateText(est.observaciones, 1000),
+      completo: Boolean(est.completo),
+      ser: {
+        ind: Array.from({ length: SER_COUNT }, (_, i) => truncateText(est.ser?.ind?.[i], 600)),
+        escalas: Array.from({ length: SER_COUNT }, (_, i) => truncateText(est.ser?.escalas?.[i], 30)),
+      },
+      areas: cleanAreas,
+      updatedAt: serverTimestamp(),
+    };
+  }
+
   async function saveStudentToFirestore(est, { updateParentSummary = true } = {}) {
     const uid = auth.currentUser?.uid;
     const boletinId = state.activeBoletinId;
     if (!uid || !boletinId || !est) return;
 
-    const validation = getEstudianteValidation(est);
-    est.completo = validation.completo;
-
-    const estDocId = `est_${est.orden}`;
+    const payloadFields = buildEstudianteFields(est);
+    const estDocId = `est_${payloadFields.orden}`;
     const estRef = doc(db, 'boletines', boletinId, 'estudiantes', estDocId);
-
-    const payloadFields = {
-      orden: Number(est.orden),
-      nombre: truncateText(est.nombre, 140),
-      observaciones: truncateText(est.observaciones, 1000),
-      completo: Boolean(est.completo),
-      ser: {
-        ind: est.ser.ind.map((t) => truncateText(t, 600)),
-        escalas: est.ser.escalas.map((s) => truncateText(s, 30)),
-      },
-      areas: {},
-      updatedAt: serverTimestamp(),
-    };
-
-    for (const area of AREAS_SCHEMA) {
-      const a = est.areas[area.code];
-      payloadFields.areas[area.code] = {
-        comp: truncateText(a.comp, 800),
-        ind: a.ind.map((t) => truncateText(t, 600)),
-        escalas: a.escalas.map((s) => truncateText(s, 20)),
-      };
-    }
 
     let currentPath = `boletines/${boletinId}`;
     let currentOp = OperationType.WRITE;
@@ -456,10 +502,9 @@ export function renderBoletinesView(container, { navigateTo }) {
         currentPath = `boletines/${boletinId}`;
         currentOp = OperationType.UPDATE;
         const { completosCount, nextStatus } = computeBatchProgress();
-        await updateDoc(doc(db, 'boletines', boletinId), {
+        await updateOrRecreateBoletinBatch(boletinId, {
           completosCount,
           status: nextStatus,
-          updatedAt: serverTimestamp(),
         });
       }
 
@@ -1119,22 +1164,14 @@ export function renderBoletinesView(container, { navigateTo }) {
           }
 
           if (metadataChanged) {
-            const batchStatus = await ensureValidBoletinBatchInFirestore(boletinId, {
-              grado,
-              seccion,
+            const { completosCount, nextStatus } = computeBatchProgress();
+            await updateOrRecreateBoletinBatch(boletinId, {
+              grado: truncateText(grado, 30) || GRADOS_BOLETIN[0],
+              seccion: truncateText(seccion, 20) || 'U',
               cantidadEstudiantes: cantidad,
+              completosCount,
+              status: nextStatus,
             });
-            if (batchStatus === 'valid') {
-              const { completosCount, nextStatus } = computeBatchProgress();
-              await updateDoc(doc(db, 'boletines', boletinId), {
-                grado: truncateText(grado, 30),
-                seccion: truncateText(seccion, 20),
-                cantidadEstudiantes: cantidad,
-                completosCount,
-                status: nextStatus,
-                updatedAt: serverTimestamp(),
-              });
-            }
           }
         }
 
@@ -1261,16 +1298,9 @@ export function renderBoletinesView(container, { navigateTo }) {
 
         step2Path = `boletines/${boletinId}`;
         step2Op = OperationType.WRITE;
-        const batchStatus = await ensureValidBoletinBatchInFirestore(boletinId, {
-          indicadoresBase: nextBase,
+        await updateOrRecreateBoletinBatch(boletinId, {
+          indicadoresBase: cloneIndicadoresBase(nextBase),
         });
-        if (batchStatus === 'valid') {
-          step2Op = OperationType.UPDATE;
-          await updateDoc(doc(db, 'boletines', boletinId), {
-            indicadoresBase: cloneIndicadoresBase(nextBase),
-            updatedAt: serverTimestamp(),
-          });
-        }
 
         if (overwrite) {
           for (const est of state.students) {
@@ -1300,6 +1330,7 @@ export function renderBoletinesView(container, { navigateTo }) {
             step2Path = `boletines/${boletinId}/estudiantes/${estDocId}`;
             const existingData = existingDocsMap.get(estDocId);
             const estRef = doc(db, 'boletines', boletinId, 'estudiantes', estDocId);
+            const cleanFields = buildEstudianteFields(est);
 
             if (!hasValidEstShape(existingData, boletinId, uid)) {
               step2Op = OperationType.DELETE;
@@ -1308,20 +1339,14 @@ export function renderBoletinesView(container, { navigateTo }) {
               await setDoc(estRef, {
                 boletinId,
                 ownerUid: uid,
-                orden: Number(est.orden),
-                nombre: truncateText(est.nombre, 140),
-                observaciones: truncateText(est.observaciones, 1000),
-                completo: Boolean(getEstudianteValidation(est).completo),
-                ser: est.ser,
-                areas: est.areas,
+                ...cleanFields,
                 createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
               });
             } else {
               step2Op = OperationType.UPDATE;
               await updateDoc(estRef, {
-                ser: est.ser,
-                areas: est.areas,
+                ser: cleanFields.ser,
+                areas: cleanFields.areas,
                 updatedAt: serverTimestamp(),
               });
             }
@@ -2009,17 +2034,10 @@ export function renderBoletinesView(container, { navigateTo }) {
         state.generatedReady = true;
         if (state.activeBoletinId) {
           try {
-            const batchStatus = await ensureValidBoletinBatchInFirestore(state.activeBoletinId, {
+            await updateOrRecreateBoletinBatch(state.activeBoletinId, {
               completosCount: state.students.length,
               status: 'generado',
             });
-            if (batchStatus === 'valid') {
-              await updateDoc(doc(db, 'boletines', state.activeBoletinId), {
-                completosCount: state.students.length,
-                status: 'generado',
-                updatedAt: serverTimestamp(),
-              });
-            }
           } catch {
             // Permitir descarga incluso si la actualización de estado en Firestore falla
           }

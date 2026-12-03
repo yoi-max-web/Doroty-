@@ -237,7 +237,6 @@ service cloud.firestore {
       return data.keys().hasAll(['ownerUid', 'grado', 'ser', 'areas', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['ownerUid', 'grado', 'ser', 'areas', 'createdAt', 'updatedAt']) &&
         isValidId(data.ownerUid) &&
-        data.ownerUid == request.auth.uid &&
         data.grado is string && data.grado.size() >= 1 && data.grado.size() <= 30 &&
         isValidTextList(data.ser, 5, 600) &&
         isValidIndicadoresAreasMap(data.areas) &&
@@ -255,7 +254,6 @@ service cloud.firestore {
           'completosCount', 'status', 'indicadoresBase', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.ownerUid) &&
-        data.ownerUid == request.auth.uid &&
         data.grado is string && data.grado.size() >= 1 && data.grado.size() <= 30 &&
         data.seccion is string && data.seccion.size() >= 1 && data.seccion.size() <= 20 &&
         data.momento is string && data.momento.size() >= 4 && data.momento.size() <= 80 &&
@@ -309,7 +307,6 @@ service cloud.firestore {
         isValidId(data.boletinId) &&
         data.boletinId == expectedBoletinId &&
         isValidId(data.ownerUid) &&
-        data.ownerUid == request.auth.uid &&
         data.orden is int && data.orden >= 1 && data.orden <= 60 &&
         data.nombre is string && data.nombre.size() <= 140 &&
         data.observaciones is string && data.observaciones.size() <= 1000 &&
@@ -490,6 +487,7 @@ service cloud.firestore {
       allow create: if isValidId(templateId) &&
         isSignedIn() &&
         isValidBoletinIndicadorTemplate(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         isTitularOrAdmin();
@@ -517,6 +515,7 @@ service cloud.firestore {
       allow create: if isValidId(boletinId) &&
         isSignedIn() &&
         isValidBoletinBatch(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         isTitularOrAdmin();
@@ -551,6 +550,7 @@ service cloud.firestore {
           isValidId(estudianteId) &&
           isSignedIn() &&
           isValidBoletinEstudiante(incoming(), boletinId) &&
+          incoming().ownerUid == request.auth.uid &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/boletines/$(boletinId)) &&
