@@ -515,10 +515,7 @@ function attachRealtimeListeners(user, rol) {
     appState.students = Array.from(merged.values()).sort((a, b) =>
       a.nombre.localeCompare(b.nombre, 'es')
     );
-    if (
-      appState.currentRoute === 'boletines' ||
-      appState.currentRoute === 'enviar-datos'
-    ) {
+    if (appState.currentRoute === 'enviar-datos') {
       renderActiveRoute();
     }
   }
@@ -530,8 +527,7 @@ function attachRealtimeListeners(user, rol) {
     );
     if (
       appState.currentRoute === 'inicio' ||
-      appState.currentRoute === 'informacion-recibida' ||
-      appState.currentRoute === 'boletines'
+      appState.currentRoute === 'informacion-recibida'
     ) {
       renderActiveRoute();
     }

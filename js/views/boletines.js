@@ -192,10 +192,10 @@ export function renderBoletinesView(container, { navigateTo }) {
     const hasValidShape =
       existingData.ownerUid === uid &&
       existingData.grado === truncateText(grado, 30) &&
-      Boolean(existingData.createdAt) &&
-      Array.isArray(existingData.ser) &&
-      existingData.ser.length === SER_COUNT &&
-      Boolean(existingData.areas?.len);
+      isTimestampLike(existingData.createdAt) &&
+      isTimestampLike(existingData.updatedAt) &&
+      hasExactKeys(existingData, ['ownerUid', 'grado', 'ser', 'areas', 'createdAt', 'updatedAt']) &&
+      hasValidIndicadoresBaseShape({ ser: existingData.ser, areas: existingData.areas });
 
     if (!hasValidShape) {
       await deleteDoc(ref);
@@ -224,6 +224,167 @@ export function renderBoletinesView(container, { navigateTo }) {
     if (state.generatedReady && allComplete) nextStatus = 'generado';
     else if (allComplete) nextStatus = 'completo';
     return { completosCount, nextStatus };
+  }
+
+  function isTimestampLike(val) {
+    return Boolean(val) && typeof val === 'object' && typeof val.toMillis === 'function';
+  }
+
+  function hasExactKeys(obj, expectedKeys) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+    const keys = Object.keys(obj);
+    if (keys.length !== expectedKeys.length) return false;
+    return expectedKeys.every((k) => Object.prototype.hasOwnProperty.call(obj, k));
+  }
+
+  function isValidStringArray(arr, expectedLen, maxLen) {
+    return (
+      Array.isArray(arr) &&
+      arr.length === expectedLen &&
+      arr.every((item) => typeof item === 'string' && item.length <= maxLen)
+    );
+  }
+
+  function hasValidIndicadoresBaseShape(base) {
+    if (!hasExactKeys(base, ['ser', 'areas'])) return false;
+    if (!isValidStringArray(base.ser, SER_COUNT, 600)) return false;
+    const areaCodes = AREAS_SCHEMA.map((a) => a.code);
+    if (!hasExactKeys(base.areas, areaCodes)) return false;
+    return AREAS_SCHEMA.every((area) => {
+      const a = base.areas[area.code];
+      return (
+        hasExactKeys(a, ['comp', 'ind']) &&
+        typeof a.comp === 'string' &&
+        a.comp.length <= 800 &&
+        isValidStringArray(a.ind, area.rows, 600)
+      );
+    });
+  }
+
+  const ALLOWED_BOLETIN_KEYS = [
+    'ownerUid',
+    'grado',
+    'seccion',
+    'momento',
+    'cantidadEstudiantes',
+    'completosCount',
+    'status',
+    'indicadoresBase',
+    'createdAt',
+    'updatedAt',
+  ];
+
+  function hasValidBoletinShape(d, uid) {
+    if (!hasExactKeys(d, ALLOWED_BOLETIN_KEYS)) return false;
+    return (
+      d.ownerUid === uid &&
+      typeof d.grado === 'string' &&
+      d.grado.length >= 1 &&
+      d.grado.length <= 30 &&
+      typeof d.seccion === 'string' &&
+      d.seccion.length >= 1 &&
+      d.seccion.length <= 20 &&
+      typeof d.momento === 'string' &&
+      d.momento.length >= 4 &&
+      d.momento.length <= 80 &&
+      Number.isInteger(d.cantidadEstudiantes) &&
+      d.cantidadEstudiantes >= 1 &&
+      d.cantidadEstudiantes <= 60 &&
+      Number.isInteger(d.completosCount) &&
+      d.completosCount >= 0 &&
+      d.completosCount <= 60 &&
+      ['borrador', 'completo', 'generado'].includes(d.status) &&
+      isTimestampLike(d.createdAt) &&
+      isTimestampLike(d.updatedAt) &&
+      hasValidIndicadoresBaseShape(d.indicadoresBase)
+    );
+  }
+
+  const ALLOWED_EST_KEYS = [
+    'boletinId',
+    'ownerUid',
+    'orden',
+    'nombre',
+    'observaciones',
+    'completo',
+    'ser',
+    'areas',
+    'createdAt',
+    'updatedAt',
+  ];
+
+  function hasValidEstShape(d, boletinId, uid) {
+    if (!hasExactKeys(d, ALLOWED_EST_KEYS)) return false;
+    const areaCodes = AREAS_SCHEMA.map((a) => a.code);
+    const validAreas =
+      hasExactKeys(d.areas, areaCodes) &&
+      AREAS_SCHEMA.every((area) => {
+        const a = d.areas[area.code];
+        return (
+          hasExactKeys(a, ['comp', 'ind', 'escalas']) &&
+          typeof a.comp === 'string' &&
+          a.comp.length <= 800 &&
+          isValidStringArray(a.ind, area.rows, 600) &&
+          isValidStringArray(a.escalas, area.rows, 20)
+        );
+      });
+
+    return (
+      d.boletinId === boletinId &&
+      d.ownerUid === uid &&
+      Number.isInteger(d.orden) &&
+      d.orden >= 1 &&
+      d.orden <= 60 &&
+      typeof d.nombre === 'string' &&
+      d.nombre.length <= 140 &&
+      typeof d.observaciones === 'string' &&
+      d.observaciones.length <= 1000 &&
+      typeof d.completo === 'boolean' &&
+      isTimestampLike(d.createdAt) &&
+      isTimestampLike(d.updatedAt) &&
+      hasExactKeys(d.ser, ['ind', 'escalas']) &&
+      isValidStringArray(d.ser.ind, SER_COUNT, 600) &&
+      isValidStringArray(d.ser.escalas, SER_COUNT, 30) &&
+      validAreas
+    );
+  }
+
+  async function ensureValidBoletinBatchInFirestore(boletinId, overrideFields = {}) {
+    const uid = auth.currentUser?.uid;
+    if (!uid || !boletinId) return 'missing';
+    const batchRef = doc(db, 'boletines', boletinId);
+    const snap = await getDoc(batchRef);
+
+    const { completosCount, nextStatus } = computeBatchProgress();
+    const basePayload = {
+      ownerUid: uid,
+      grado: truncateText(overrideFields.grado ?? state.formGrado, 30),
+      seccion: truncateText(overrideFields.seccion ?? state.formSeccion, 20),
+      momento: MOMENTO_PEDAGOGICO,
+      cantidadEstudiantes: Number(
+        overrideFields.cantidadEstudiantes ?? state.formCantidad ?? state.students.length ?? 8
+      ),
+      completosCount: Number(overrideFields.completosCount ?? completosCount),
+      status: overrideFields.status ?? nextStatus,
+      indicadoresBase: cloneIndicadoresBase(
+        overrideFields.indicadoresBase ?? state.indicadoresBase
+      ),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    if (!snap.exists()) {
+      await setDoc(batchRef, basePayload);
+      return 'created';
+    }
+
+    if (!hasValidBoletinShape(snap.data(), uid)) {
+      await deleteDoc(batchRef);
+      await setDoc(batchRef, basePayload);
+      return 'recreated';
+    }
+
+    return 'valid';
   }
 
   async function saveStudentToFirestore(est, { updateParentSummary = true } = {}) {
@@ -259,13 +420,26 @@ export function renderBoletinesView(container, { navigateTo }) {
       };
     }
 
-    let currentPath = `boletines/${boletinId}/estudiantes/${estDocId}`;
+    let currentPath = `boletines/${boletinId}`;
     let currentOp = OperationType.WRITE;
 
     try {
+      const batchStatus = await ensureValidBoletinBatchInFirestore(boletinId);
+
+      currentPath = `boletines/${boletinId}/estudiantes/${estDocId}`;
       currentOp = OperationType.GET;
       const existingSnap = await getDoc(estRef);
       if (!existingSnap.exists()) {
+        currentOp = OperationType.CREATE;
+        await setDoc(estRef, {
+          boletinId,
+          ownerUid: uid,
+          ...payloadFields,
+          createdAt: serverTimestamp(),
+        });
+      } else if (!hasValidEstShape(existingSnap.data(), boletinId, uid)) {
+        currentOp = OperationType.DELETE;
+        await deleteDoc(estRef);
         currentOp = OperationType.CREATE;
         await setDoc(estRef, {
           boletinId,
@@ -278,7 +452,7 @@ export function renderBoletinesView(container, { navigateTo }) {
         await updateDoc(estRef, payloadFields);
       }
 
-      if (updateParentSummary) {
+      if (updateParentSummary && batchStatus === 'valid') {
         currentPath = `boletines/${boletinId}`;
         currentOp = OperationType.UPDATE;
         const { completosCount, nextStatus } = computeBatchProgress();
@@ -699,11 +873,50 @@ export function renderBoletinesView(container, { navigateTo }) {
     `;
   }
 
+  function readStep2InputsIntoBase() {
+    const nextBase = createEmptyIndicadoresBase();
+    for (let i = 0; i < SER_COUNT; i++) {
+      const el = document.getElementById(`cfg-ser-${i + 1}`);
+      nextBase.ser[i] = truncateText(
+        el ? el.value : state.indicadoresBase.ser[i] || '',
+        600
+      );
+    }
+    for (const area of AREAS_SCHEMA) {
+      const compEl = document.getElementById(`cfg-${area.code}-comp`);
+      nextBase.areas[area.code].comp = truncateText(
+        compEl ? compEl.value : state.indicadoresBase.areas?.[area.code]?.comp || '',
+        800
+      );
+      for (let r = 0; r < area.rows; r++) {
+        const indEl = document.getElementById(`cfg-${area.code}-ind-${r + 1}`);
+        nextBase.areas[area.code].ind[r] = truncateText(
+          indEl ? indEl.value : state.indicadoresBase.areas?.[area.code]?.ind?.[r] || '',
+          600
+        );
+      }
+    }
+    state.indicadoresBase = nextBase;
+    const chk = document.getElementById('chk-overwrite-students');
+    if (chk) state.overwriteStudentsOnStep2 = Boolean(chk.checked);
+    return nextBase;
+  }
+
   function wireWizardHeaderListeners() {
     document.getElementById('wizard-back-list')?.addEventListener('click', async () => {
       clearAutosaveTimer();
-      if (state.step === 3 && state.activeBoletinId && state.students[state.currentStudentIdx]) {
-        await saveStudentToFirestore(state.students[state.currentStudentIdx]);
+      if (state.step === 2) {
+        readStep2InputsIntoBase();
+      } else if (state.step === 3 && state.activeBoletinId && state.students[state.currentStudentIdx]) {
+        try {
+          await saveStudentToFirestore(state.students[state.currentStudentIdx]);
+        } catch {
+          showToast({
+            title: 'Cambios no sincronizados',
+            message: 'Volviste a la lista, pero el último cambio del estudiante no se pudo guardar en Firestore.',
+            type: 'warning',
+          });
+        }
       }
       state.mode = 'list';
       await refreshBoletinesList();
@@ -713,12 +926,24 @@ export function renderBoletinesView(container, { navigateTo }) {
       btn.addEventListener('click', async () => {
         const target = Number(btn.getAttribute('data-goto-step'));
         if (!state.activeBoletinId && target > 1) return;
-        if (state.step === 3 && state.students[state.currentStudentIdx]) {
+        if (target === state.step) return;
+        if (state.step === 2) {
+          readStep2InputsIntoBase();
+        } else if (state.step === 3 && state.students[state.currentStudentIdx]) {
           clearAutosaveTimer();
-          await saveStudentToFirestore(state.students[state.currentStudentIdx]);
+          try {
+            await saveStudentToFirestore(state.students[state.currentStudentIdx]);
+          } catch {
+            showToast({
+              title: 'No se pudo sincronizar este estudiante',
+              message: 'Puedes cambiar de fase, pero revisa el guardado en Firestore más tarde.',
+              type: 'warning',
+            });
+          }
         }
         state.step = target;
         render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
   }
@@ -829,6 +1054,10 @@ export function renderBoletinesView(container, { navigateTo }) {
       if (submitBtn) submitBtn.disabled = true;
 
       try {
+        const prevGrado = state.formGrado;
+        const prevSeccion = state.formSeccion;
+        const prevLen = state.students.length;
+
         state.formGrado = grado;
         state.formSeccion = seccion;
         state.formCantidad = cantidad;
@@ -845,8 +1074,7 @@ export function renderBoletinesView(container, { navigateTo }) {
 
           const newRef = doc(collection(db, 'boletines'));
           const boletinId = newRef.id;
-          state.activeBoletinId = boletinId;
-          state.students = Array.from({ length: cantidad }, (_, i) =>
+          const initialStudents = Array.from({ length: cantidad }, (_, i) =>
             createEmptyEstudiante(i + 1, state.indicadoresBase, boletinId, uid)
           );
 
@@ -862,10 +1090,13 @@ export function renderBoletinesView(container, { navigateTo }) {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
+
+          state.activeBoletinId = boletinId;
+          state.students = initialStudents;
         } else {
-          // Ajustar cantidad de estudiantes si cambió
           const boletinId = state.activeBoletinId;
-          const prevLen = state.students.length;
+          const metadataChanged =
+            grado !== prevGrado || seccion !== prevSeccion || cantidad !== prevLen;
 
           if (cantidad > prevLen) {
             for (let i = prevLen + 1; i <= cantidad; i++) {
@@ -887,15 +1118,24 @@ export function renderBoletinesView(container, { navigateTo }) {
             }
           }
 
-          const { completosCount, nextStatus } = computeBatchProgress();
-          await updateDoc(doc(db, 'boletines', boletinId), {
-            grado: truncateText(grado, 30),
-            seccion: truncateText(seccion, 20),
-            cantidadEstudiantes: cantidad,
-            completosCount,
-            status: nextStatus,
-            updatedAt: serverTimestamp(),
-          });
+          if (metadataChanged) {
+            const batchStatus = await ensureValidBoletinBatchInFirestore(boletinId, {
+              grado,
+              seccion,
+              cantidadEstudiantes: cantidad,
+            });
+            if (batchStatus === 'valid') {
+              const { completosCount, nextStatus } = computeBatchProgress();
+              await updateDoc(doc(db, 'boletines', boletinId), {
+                grado: truncateText(grado, 30),
+                seccion: truncateText(seccion, 20),
+                cantidadEstudiantes: cantidad,
+                completosCount,
+                status: nextStatus,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
         }
 
         state.step = 2;
@@ -994,8 +1234,10 @@ export function renderBoletinesView(container, { navigateTo }) {
     wireWizardHeaderListeners();
 
     document.getElementById('step2-prev-btn')?.addEventListener('click', () => {
+      readStep2InputsIntoBase();
       state.step = 1;
       render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
     document.getElementById('step2-form')?.addEventListener('submit', async (e) => {
@@ -1011,39 +1253,24 @@ export function renderBoletinesView(container, { navigateTo }) {
       let step2Op = OperationType.WRITE;
 
       try {
-        const nextBase = createEmptyIndicadoresBase();
-        for (let i = 0; i < SER_COUNT; i++) {
-          nextBase.ser[i] = truncateText(
-            document.getElementById(`cfg-ser-${i + 1}`)?.value,
-            600
-          );
-        }
-        for (const area of AREAS_SCHEMA) {
-          nextBase.areas[area.code].comp = truncateText(
-            document.getElementById(`cfg-${area.code}-comp`)?.value,
-            800
-          );
-          for (let r = 0; r < area.rows; r++) {
-            nextBase.areas[area.code].ind[r] = truncateText(
-              document.getElementById(`cfg-${area.code}-ind-${r + 1}`)?.value,
-              600
-            );
-          }
-        }
-
-        state.indicadoresBase = nextBase;
-        const overwrite = Boolean(document.getElementById('chk-overwrite-students')?.checked);
-        state.overwriteStudentsOnStep2 = overwrite;
+        const nextBase = readStep2InputsIntoBase();
+        const overwrite = state.overwriteStudentsOnStep2;
 
         step2Op = OperationType.WRITE;
         await saveGradeIndicatorsToFirestore(state.formGrado, nextBase);
 
         step2Path = `boletines/${boletinId}`;
-        step2Op = OperationType.UPDATE;
-        await updateDoc(doc(db, 'boletines', boletinId), {
-          indicadoresBase: cloneIndicadoresBase(nextBase),
-          updatedAt: serverTimestamp(),
+        step2Op = OperationType.WRITE;
+        const batchStatus = await ensureValidBoletinBatchInFirestore(boletinId, {
+          indicadoresBase: nextBase,
         });
+        if (batchStatus === 'valid') {
+          step2Op = OperationType.UPDATE;
+          await updateDoc(doc(db, 'boletines', boletinId), {
+            indicadoresBase: cloneIndicadoresBase(nextBase),
+            updatedAt: serverTimestamp(),
+          });
+        }
 
         if (overwrite) {
           for (const est of state.students) {
@@ -1062,25 +1289,42 @@ export function renderBoletinesView(container, { navigateTo }) {
               where('ownerUid', '==', uid)
             )
           );
-          const existingIds = new Set();
-          existingSnap.forEach((d) => existingIds.add(d.id));
+          const existingDocsMap = new Map();
+          existingSnap.forEach((d) => existingDocsMap.set(d.id, d.data()));
 
-          const docsToUpdate = state.students.filter((est) =>
-            existingIds.has(`est_${est.orden}`)
+          const docsToSync = state.students.filter((est) =>
+            existingDocsMap.has(`est_${est.orden}`)
           );
-          step2Op = OperationType.UPDATE;
-          for (let i = 0; i < docsToUpdate.length; i += 2) {
-            const chunk = docsToUpdate.slice(i, i + 2);
-            const batch = writeBatch(db);
-            chunk.forEach((est) => {
-              const estRef = doc(db, 'boletines', boletinId, 'estudiantes', `est_${est.orden}`);
-              batch.update(estRef, {
+          for (const est of docsToSync) {
+            const estDocId = `est_${est.orden}`;
+            step2Path = `boletines/${boletinId}/estudiantes/${estDocId}`;
+            const existingData = existingDocsMap.get(estDocId);
+            const estRef = doc(db, 'boletines', boletinId, 'estudiantes', estDocId);
+
+            if (!hasValidEstShape(existingData, boletinId, uid)) {
+              step2Op = OperationType.DELETE;
+              await deleteDoc(estRef);
+              step2Op = OperationType.CREATE;
+              await setDoc(estRef, {
+                boletinId,
+                ownerUid: uid,
+                orden: Number(est.orden),
+                nombre: truncateText(est.nombre, 140),
+                observaciones: truncateText(est.observaciones, 1000),
+                completo: Boolean(getEstudianteValidation(est).completo),
+                ser: est.ser,
+                areas: est.areas,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              step2Op = OperationType.UPDATE;
+              await updateDoc(estRef, {
                 ser: est.ser,
                 areas: est.areas,
                 updatedAt: serverTimestamp(),
               });
-            });
-            await batch.commit();
+            }
           }
         }
 
@@ -1092,6 +1336,7 @@ export function renderBoletinesView(container, { navigateTo }) {
 
         state.step = 3;
         render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (error) {
         const isPermError =
           error?.code === 'permission-denied' ||
@@ -1462,7 +1707,15 @@ export function renderBoletinesView(container, { navigateTo }) {
         const nextIdx = Number(chip.getAttribute('data-jump-student'));
         if (nextIdx === idx) return;
         clearAutosaveTimer();
-        await saveStudentToFirestore(est);
+        try {
+          await saveStudentToFirestore(est);
+        } catch {
+          showToast({
+            title: 'No se pudo guardar automáticamente',
+            message: 'Cambiaste de estudiante, pero revisa la conexión con Firestore.',
+            type: 'warning',
+          });
+        }
         state.currentStudentIdx = nextIdx;
         render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1471,17 +1724,33 @@ export function renderBoletinesView(container, { navigateTo }) {
 
     document.getElementById('est-save-draft-btn')?.addEventListener('click', async () => {
       clearAutosaveTimer();
-      await saveStudentToFirestore(est);
-      showToast({
-        title: 'Borrador guardado',
-        message: `Se guardaron los datos del estudiante ${est.orden}.`,
-        type: 'success',
-      });
+      try {
+        await saveStudentToFirestore(est);
+        showToast({
+          title: 'Borrador guardado',
+          message: `Se guardaron los datos del estudiante ${est.orden}.`,
+          type: 'success',
+        });
+      } catch {
+        showToast({
+          title: 'No se pudo guardar el borrador',
+          message: 'Ocurrió un error de permisos o conexión con Firestore.',
+          type: 'warning',
+        });
+      }
     });
 
     document.getElementById('est-prev-btn')?.addEventListener('click', async () => {
       clearAutosaveTimer();
-      await saveStudentToFirestore(est);
+      try {
+        await saveStudentToFirestore(est);
+      } catch {
+        showToast({
+          title: 'No se pudo guardar automáticamente',
+          message: 'Volviste al paso anterior; recuerda guardar luego.',
+          type: 'warning',
+        });
+      }
       if (idx === 0) {
         state.step = 2;
       } else {
@@ -1493,7 +1762,15 @@ export function renderBoletinesView(container, { navigateTo }) {
 
     document.getElementById('est-next-btn')?.addEventListener('click', async () => {
       clearAutosaveTimer();
-      await saveStudentToFirestore(est);
+      try {
+        await saveStudentToFirestore(est);
+      } catch {
+        showToast({
+          title: 'No se pudo guardar automáticamente',
+          message: 'Avanzaste al siguiente paso, pero revisa los permisos de Firestore.',
+          type: 'warning',
+        });
+      }
       if (idx === total - 1) {
         state.step = 4;
       } else {
@@ -1731,11 +2008,21 @@ export function renderBoletinesView(container, { navigateTo }) {
 
         state.generatedReady = true;
         if (state.activeBoletinId) {
-          await updateDoc(doc(db, 'boletines', state.activeBoletinId), {
-            completosCount: state.students.length,
-            status: 'generado',
-            updatedAt: serverTimestamp(),
-          });
+          try {
+            const batchStatus = await ensureValidBoletinBatchInFirestore(state.activeBoletinId, {
+              completosCount: state.students.length,
+              status: 'generado',
+            });
+            if (batchStatus === 'valid') {
+              await updateDoc(doc(db, 'boletines', state.activeBoletinId), {
+                completosCount: state.students.length,
+                status: 'generado',
+                updatedAt: serverTimestamp(),
+              });
+            }
+          } catch {
+            // Permitir descarga incluso si la actualización de estado en Firestore falla
+          }
         }
 
         showToast({
