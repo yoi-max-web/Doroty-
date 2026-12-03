@@ -174,15 +174,9 @@ export function renderBoletinesView(container, { navigateTo }) {
     const ref = doc(db, 'boletinIndicadores', tplId);
     const clean = cloneIndicadoresBase(indicadoresBase);
 
-    let existsInDb = false;
-    try {
-      const snap = await getDoc(ref);
-      existsInDb = snap.exists();
-    } catch {
-      existsInDb = false;
-    }
+    const snap = await getDoc(ref);
 
-    if (!existsInDb) {
+    if (!snap.exists()) {
       await setDoc(ref, {
         ownerUid: uid,
         grado: truncateText(grado, 30),
@@ -191,13 +185,36 @@ export function renderBoletinesView(container, { navigateTo }) {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-    } else {
-      await updateDoc(ref, {
+      return;
+    }
+
+    const existingData = snap.data() || {};
+    const hasValidShape =
+      existingData.ownerUid === uid &&
+      existingData.grado === truncateText(grado, 30) &&
+      Boolean(existingData.createdAt) &&
+      Array.isArray(existingData.ser) &&
+      existingData.ser.length === SER_COUNT &&
+      Boolean(existingData.areas?.len);
+
+    if (!hasValidShape) {
+      await deleteDoc(ref);
+      await setDoc(ref, {
+        ownerUid: uid,
+        grado: truncateText(grado, 30),
         ser: clean.ser,
         areas: clean.areas,
+        createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      return;
     }
+
+    await updateDoc(ref, {
+      ser: clean.ser,
+      areas: clean.areas,
+      updatedAt: serverTimestamp(),
+    });
   }
 
   function computeBatchProgress() {
@@ -242,9 +259,14 @@ export function renderBoletinesView(container, { navigateTo }) {
       };
     }
 
+    let currentPath = `boletines/${boletinId}/estudiantes/${estDocId}`;
+    let currentOp = OperationType.WRITE;
+
     try {
+      currentOp = OperationType.GET;
       const existingSnap = await getDoc(estRef);
       if (!existingSnap.exists()) {
+        currentOp = OperationType.CREATE;
         await setDoc(estRef, {
           boletinId,
           ownerUid: uid,
@@ -252,10 +274,13 @@ export function renderBoletinesView(container, { navigateTo }) {
           createdAt: serverTimestamp(),
         });
       } else {
+        currentOp = OperationType.UPDATE;
         await updateDoc(estRef, payloadFields);
       }
 
       if (updateParentSummary) {
+        currentPath = `boletines/${boletinId}`;
+        currentOp = OperationType.UPDATE;
         const { completosCount, nextStatus } = computeBatchProgress();
         await updateDoc(doc(db, 'boletines', boletinId), {
           completosCount,
@@ -271,7 +296,7 @@ export function renderBoletinesView(container, { navigateTo }) {
       state.autosaveText = 'Error al guardar borrador';
       const pill = document.getElementById('wizard-autosave-pill');
       if (pill) pill.textContent = state.autosaveText;
-      handleFirestoreError(error, OperationType.WRITE, `boletines/${boletinId}/estudiantes/${estDocId}`);
+      handleFirestoreError(error, currentOp, currentPath);
     }
   }
 
@@ -982,6 +1007,9 @@ export function renderBoletinesView(container, { navigateTo }) {
       const submitBtn = document.getElementById('step2-save-btn');
       if (submitBtn) submitBtn.disabled = true;
 
+      let step2Path = `boletinIndicadores/${getIndicadoresTemplateDocId(uid, state.formGrado)}`;
+      let step2Op = OperationType.WRITE;
+
       try {
         const nextBase = createEmptyIndicadoresBase();
         for (let i = 0; i < SER_COUNT; i++) {
@@ -1007,8 +1035,11 @@ export function renderBoletinesView(container, { navigateTo }) {
         const overwrite = Boolean(document.getElementById('chk-overwrite-students')?.checked);
         state.overwriteStudentsOnStep2 = overwrite;
 
+        step2Op = OperationType.WRITE;
         await saveGradeIndicatorsToFirestore(state.formGrado, nextBase);
 
+        step2Path = `boletines/${boletinId}`;
+        step2Op = OperationType.UPDATE;
         await updateDoc(doc(db, 'boletines', boletinId), {
           indicadoresBase: cloneIndicadoresBase(nextBase),
           updatedAt: serverTimestamp(),
@@ -1023,6 +1054,8 @@ export function renderBoletinesView(container, { navigateTo }) {
             }
           }
 
+          step2Path = `boletines/${boletinId}/estudiantes`;
+          step2Op = OperationType.LIST;
           const existingSnap = await getDocs(
             query(
               collection(db, 'boletines', boletinId, 'estudiantes'),
@@ -1035,8 +1068,9 @@ export function renderBoletinesView(container, { navigateTo }) {
           const docsToUpdate = state.students.filter((est) =>
             existingIds.has(`est_${est.orden}`)
           );
-          for (let i = 0; i < docsToUpdate.length; i += 4) {
-            const chunk = docsToUpdate.slice(i, i + 4);
+          step2Op = OperationType.UPDATE;
+          for (let i = 0; i < docsToUpdate.length; i += 2) {
+            const chunk = docsToUpdate.slice(i, i + 2);
             const batch = writeBatch(db);
             chunk.forEach((est) => {
               const estRef = doc(db, 'boletines', boletinId, 'estudiantes', `est_${est.orden}`);
@@ -1059,12 +1093,17 @@ export function renderBoletinesView(container, { navigateTo }) {
         state.step = 3;
         render();
       } catch (error) {
+        const isPermError =
+          error?.code === 'permission-denied' ||
+          String(error?.message || '').toLowerCase().includes('permission');
         showToast({
           title: 'No se pudieron guardar los indicadores',
-          message: 'Verifica tu conexión e intenta nuevamente.',
+          message: isPermError
+            ? 'Permisos insuficientes en Firestore para guardar estos indicadores.'
+            : 'Ocurrió un error al guardar los indicadores en Firestore. Intenta nuevamente.',
           type: 'warning',
         });
-        handleFirestoreError(error, OperationType.WRITE, 'boletinIndicadores');
+        handleFirestoreError(error, step2Op, step2Path);
       } finally {
         if (submitBtn) submitBtn.disabled = false;
       }

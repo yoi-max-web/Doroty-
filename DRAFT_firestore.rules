@@ -553,9 +553,9 @@ service cloud.firestore {
           isValidBoletinEstudiante(incoming(), boletinId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          existsAfter(/databases/$(database)/documents/boletines/$(boletinId)) &&
+          exists(/databases/$(database)/documents/boletines/$(boletinId)) &&
           (
-            getAfter(/databases/$(database)/documents/boletines/$(boletinId)).data.ownerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/boletines/$(boletinId)).data.ownerUid == request.auth.uid ||
             isAdmin()
           ) &&
           isTitularOrAdmin();
