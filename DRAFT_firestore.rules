@@ -204,25 +204,6 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidBoletinConfig(data) {
-      return data.keys().hasAll([
-          'uid', 'folderId', 'folderName', 'templateFileId',
-          'templateFileName', 'templateMimeType', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'uid', 'folderId', 'folderName', 'templateFileId',
-          'templateFileName', 'templateMimeType', 'updatedAt'
-        ]) &&
-        isValidId(data.uid) &&
-        data.uid == request.auth.uid &&
-        data.folderId is string && data.folderId.size() >= 1 && data.folderId.size() <= 128 &&
-        data.folderName is string && data.folderName.size() >= 1 && data.folderName.size() <= 120 &&
-        data.templateFileId is string && data.templateFileId.size() >= 1 && data.templateFileId.size() <= 128 &&
-        data.templateFileName is string && data.templateFileName.size() >= 1 && data.templateFileName.size() <= 200 &&
-        data.templateMimeType is string && data.templateMimeType.size() >= 1 && data.templateMimeType.size() <= 160 &&
-        data.updatedAt is timestamp;
-    }
-
     function isValidAreaConfig(area, expectedRows) {
       return area is map &&
         area.keys().hasAll(['comp', 'ind']) &&
@@ -500,22 +481,10 @@ service cloud.firestore {
       );
     }
 
-    // Configuración en caché de Google Drive (ID del archivo plantilla) para Titular / Admin
-    match /boletinConfig/{userId} {
-      allow get: if isValidId(userId) && isOwner(userId) && isTitularOrAdmin();
-      allow list: if false;
-      allow create, update: if isValidId(userId) &&
-        isOwner(userId) &&
-        isValidBoletinConfig(incoming()) &&
-        incoming().updatedAt == request.time &&
-        isTitularOrAdmin();
-      allow delete: if isValidId(userId) && isOwner(userId) && isTitularOrAdmin();
-    }
-
     // Indicadores y competencias reutilizables por grado para boletines descriptivos
     match /boletinIndicadores/{templateId} {
       allow get: if isValidId(templateId) && isSignedIn() && (
-        existing().ownerUid == request.auth.uid || isAdmin()
+        resource == null || existing().ownerUid == request.auth.uid || isAdmin()
       ) && isTitularOrAdmin();
       allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
       allow create: if isValidId(templateId) &&
@@ -542,7 +511,7 @@ service cloud.firestore {
     // Lotes de boletines por grado y sección + subcolección de estudiantes
     match /boletines/{boletinId} {
       allow get: if isValidId(boletinId) && isSignedIn() && (
-        existing().ownerUid == request.auth.uid || isAdmin()
+        resource == null || existing().ownerUid == request.auth.uid || isAdmin()
       ) && isTitularOrAdmin();
       allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
       allow create: if isValidId(boletinId) &&

@@ -23,7 +23,7 @@ import {
   sha256Email,
   truncateText,
 } from './state.js';
-import { clearDriveSession } from './driveTemplate.js';
+import { clearTemplateSession } from './driveTemplate.js';
 import { closeModal, escapeHtml, openModal, showToast } from './ui.js';
 import { initAuthController } from './views/auth.js';
 import { renderInicioView } from './views/inicio.js';
@@ -706,7 +706,7 @@ function showDashboard(rol) {
 
 function showAuthScreen() {
   clearSubscriptions();
-  clearDriveSession();
+  clearTemplateSession();
   resetSessionData();
   closeAllPopovers();
   closeMobileDrawer();
@@ -770,7 +770,7 @@ onAuthStateChanged(auth, async (user) => {
   if (user) {
     await enterSessionForUser(user);
   } else {
-    clearDriveSession();
+    clearTemplateSession();
     showAuthScreen();
   }
 });

@@ -19,7 +19,7 @@ export const GRADOS_BOLETIN = [
   '5to Año',
 ];
 
-export const SECCIONES_BOLETIN = ['A', 'B', 'C', 'D', 'U'];
+export const SECCIONES_BOLETIN = ['U'];
 
 export const SER_COUNT = 5;
 

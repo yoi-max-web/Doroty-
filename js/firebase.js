@@ -3,8 +3,6 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
-  reauthenticateWithPopup,
-  linkWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendEmailVerification,
@@ -35,15 +33,8 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
-export const SCOPES = ['https://www.googleapis.com/auth/drive.readonly'];
-
 export const googleProvider = new GoogleAuthProvider();
-SCOPES.forEach((scope) => googleProvider.addScope(scope));
 googleProvider.setCustomParameters({ prompt: 'select_account' });
-
-export const driveGoogleProvider = new GoogleAuthProvider();
-SCOPES.forEach((scope) => driveGoogleProvider.addScope(scope));
-driveGoogleProvider.setCustomParameters({ prompt: 'consent select_account' });
 
 export const OperationType = Object.freeze({
   CREATE: 'create',
@@ -97,8 +88,6 @@ testConnection();
 export {
   GoogleAuthProvider,
   signInWithPopup,
-  reauthenticateWithPopup,
-  linkWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendEmailVerification,

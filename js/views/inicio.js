@@ -10,7 +10,7 @@ export function renderInicioView(container, { navigateTo }) {
     : 'Bienvenido, <span class="brand-edu">docente de asignatura</span>';
 
   const bannerDesc = isTitular
-    ? 'Consulta la información académica recibida y prepara los boletines institucionales de tus estudiantes.'
+    ? 'Consulta la información académica recibida y elabora los boletines descriptivos de tus estudiantes.'
     : 'Envía información académica organizada por estudiante y asignatura directamente al titular correspondiente.';
 
   const targetRoute = isTitular ? 'informacion-recibida' : 'enviar-datos';
@@ -51,11 +51,11 @@ export function renderInicioView(container, { navigateTo }) {
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm-1 7V3.5L18.5 9ZM8 13h8v1.8H8Zm0 3.6h8v1.8H8Zm0-7.2h3.5v1.8H8Z" />
             </svg>
           </div>
-          <span class="quick-card__stat tabular-nums">${estudiantesConDatos}</span>
+          <span class="status-badge status-badge--info">Formato .docx</span>
         </div>
         <div>
-          <h2 class="quick-card__title">Boletines Académicos</h2>
-          <p class="quick-card__desc">Consolida la información de cada estudiante para generar su boletín.</p>
+          <h2 class="quick-card__title">Boletines Descriptivos</h2>
+          <p class="quick-card__desc">Sube tu formato oficial .docx, registra los indicadores y genera los boletines de Sección U.</p>
         </div>
         <span class="quick-card__link">
           Abrir boletines

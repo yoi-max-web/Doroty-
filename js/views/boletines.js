@@ -18,10 +18,8 @@ import {
 import { appState, sanitizeId, truncateText } from '../state.js';
 import { closeModal, escapeHtml, openModal, showToast } from '../ui.js';
 import {
-  authorizeGoogleDrive,
-  fetchTemplateFromGoogleDrive,
+  getCachedTemplateBuffer,
   getCachedTemplateState,
-  loadSavedDriveConfig,
   setManualTemplateBuffer,
 } from '../driveTemplate.js';
 import {
@@ -91,13 +89,11 @@ export function renderBoletinesView(container, { navigateTo }) {
     loadingList: true,
     boletinesList: [],
     filterGrado: 'Todos',
-    driveStatus: 'idle', // 'idle' | 'loading' | 'ready' | 'error'
-    driveError: '',
     // Estado del asistente
     step: 1, // 1 | 2 | 3 | 4
     activeBoletinId: null,
     formGrado: GRADOS_BOLETIN[0],
-    formSeccion: SECCIONES_BOLETIN[0],
+    formSeccion: 'U',
     formCantidad: 8,
     hasSavedGradeIndicators: false,
     indicadoresBase: createEmptyIndicadoresBase(),
@@ -121,19 +117,6 @@ export function renderBoletinesView(container, { navigateTo }) {
       window.clearTimeout(autosaveTimer);
       autosaveTimer = null;
     }
-  }
-
-  async function initDriveAndList() {
-    const uid = auth.currentUser?.uid;
-    if (!uid) return;
-
-    await loadSavedDriveConfig(uid);
-    const tplState = getCachedTemplateState();
-    if (tplState.hasBuffer) {
-      state.driveStatus = 'ready';
-    }
-
-    await refreshBoletinesList();
   }
 
   async function refreshBoletinesList() {
@@ -169,45 +152,6 @@ export function renderBoletinesView(container, { navigateTo }) {
     }
   }
 
-  async function handleConnectOrVerifyDrive({ forceSearch = false } = {}) {
-    const uid = auth.currentUser?.uid;
-    if (!uid) return null;
-
-    state.driveStatus = 'loading';
-    state.driveError = '';
-    render();
-
-    try {
-      const tplState = getCachedTemplateState();
-      if (!tplState.hasToken) {
-        await authorizeGoogleDrive();
-      }
-
-      const result = await fetchTemplateFromGoogleDrive({ uid, forceSearch });
-      state.driveStatus = 'ready';
-      state.driveError = '';
-      showToast({
-        title: 'Plantilla de Google Drive lista',
-        message: `Se cargó «${result.meta?.templateFileName || 'Informe descriptivo'}» desde la carpeta «Doroty».`,
-        type: 'success',
-      });
-      if (isMounted()) render();
-      return result.buffer;
-    } catch (error) {
-      state.driveStatus = 'error';
-      state.driveError =
-        error?.message ||
-        'No se pudo acceder a la plantilla en Google Drive.';
-      showToast({
-        title: 'Google Drive',
-        message: state.driveError,
-        type: 'warning',
-      });
-      if (isMounted()) render();
-      return null;
-    }
-  }
-
   async function checkGradeIndicatorsInFirestore(grado) {
     const uid = auth.currentUser?.uid;
     if (!uid) return null;
@@ -230,8 +174,15 @@ export function renderBoletinesView(container, { navigateTo }) {
     const ref = doc(db, 'boletinIndicadores', tplId);
     const clean = cloneIndicadoresBase(indicadoresBase);
 
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
+    let existsInDb = false;
+    try {
+      const snap = await getDoc(ref);
+      existsInDb = snap.exists();
+    } catch {
+      existsInDb = false;
+    }
+
+    if (!existsInDb) {
       await setDoc(ref, {
         ownerUid: uid,
         grado: truncateText(grado, 30),
@@ -344,7 +295,7 @@ export function renderBoletinesView(container, { navigateTo }) {
     state.step = 1;
     state.activeBoletinId = null;
     state.formGrado = GRADOS_BOLETIN[0];
-    state.formSeccion = SECCIONES_BOLETIN[0];
+    state.formSeccion = 'U';
     state.formCantidad = 8;
     state.indicadoresBase = createEmptyIndicadoresBase();
     state.overwriteStudentsOnStep2 = true;
@@ -395,7 +346,7 @@ export function renderBoletinesView(container, { navigateTo }) {
       state.mode = 'wizard';
       state.activeBoletinId = boletinId;
       state.formGrado = d.grado;
-      state.formSeccion = d.seccion;
+      state.formSeccion = 'U';
       state.formCantidad = total;
       state.indicadoresBase = base;
       state.hasSavedGradeIndicators = true;
@@ -445,15 +396,19 @@ export function renderBoletinesView(container, { navigateTo }) {
           )
         );
 
-        const batch = writeBatch(db);
-        estSnap.forEach((sDoc) => batch.delete(sDoc.ref));
-        batch.delete(doc(db, 'boletines', boletinItem.id));
-        await batch.commit();
+        const estRefs = estSnap.docs.map((sDoc) => sDoc.ref);
+        for (let i = 0; i < estRefs.length; i += 5) {
+          const chunk = estRefs.slice(i, i + 5);
+          const batch = writeBatch(db);
+          chunk.forEach((ref) => batch.delete(ref));
+          await batch.commit();
+        }
+        await deleteDoc(doc(db, 'boletines', boletinItem.id));
 
         closeModal();
         showToast({
           title: 'Boletín eliminado',
-          message: `Se eliminó ${boletinItem.grado} Sección ${boletinItem.seccion}.`,
+          message: `Se eliminó ${boletinItem.grado} Sección ${boletinItem.seccion || 'U'}.`,
           type: 'info',
         });
         await refreshBoletinesList();
@@ -469,31 +424,21 @@ export function renderBoletinesView(container, { navigateTo }) {
     });
   }
 
-  function renderDriveBannerHtml() {
+  function renderTemplateBannerHtml() {
     const tplState = getCachedTemplateState();
-    const metaName = tplState.meta?.templateFileName || 'Informe descriptivo I Momento Pedagógico 2026-2027';
+    const metaName = tplState.meta?.templateFileName || '';
 
-    let iconClass = 'drive-template-card__icon';
-    let title = 'Plantilla oficial en Google Drive (Carpeta «Doroty»)';
-    let desc = tplState.meta?.templateFileId
-      ? `Archivo vinculado: «${escapeHtml(metaName)}» (ID guardado en Firebase).`
-      : 'Conecta Google Drive para localizar automáticamente el archivo «Informe descriptivo...» dentro de la carpeta «Doroty».';
-
-    if (state.driveStatus === 'ready' && tplState.hasBuffer) {
-      iconClass += ' drive-template-card__icon--ok';
-      title = `Plantilla lista: ${escapeHtml(metaName)}`;
-      desc =
-        tplState.meta?.source === 'local'
-          ? 'Plantilla Word cargada desde archivo local lista para generar boletines.'
-          : 'Plantilla descargada desde Google Drive (carpeta «Doroty») y lista para generar boletines.';
-    } else if (state.driveStatus === 'error') {
-      iconClass += ' drive-template-card__icon--warn';
-      title = 'Atención con la plantilla de Google Drive';
-      desc = escapeHtml(state.driveError);
-    } else if (state.driveStatus === 'loading') {
-      title = 'Conectando con Google Drive...';
-      desc = 'Buscando la carpeta «Doroty» y descargando la plantilla Word oficial...';
-    }
+    const iconClass = tplState.hasBuffer
+      ? 'drive-template-card__icon drive-template-card__icon--ok'
+      : 'drive-template-card__icon drive-template-card__icon--warn';
+    const title = tplState.hasBuffer
+      ? `Formato cargado: ${escapeHtml(metaName)}`
+      : 'Sube el formato oficial del boletín (.docx)';
+    const desc = tplState.hasBuffer
+      ? 'Tu archivo Word está listo para llenar y descargar los boletines de tus estudiantes.'
+      : 'Debes subir tu archivo Word (.docx) con el formato oficial antes de generar los boletines.';
+    const btnLabel = tplState.hasBuffer ? 'Cambiar formato (.docx)' : 'Subir formato (.docx)';
+    const btnClass = tplState.hasBuffer ? 'btn btn-soft btn-sm' : 'btn btn-primary btn-sm';
 
     return `
       <section class="ed-card drive-template-card">
@@ -513,14 +458,8 @@ export function renderBoletinesView(container, { navigateTo }) {
         </div>
 
         <div class="drive-template-card__actions">
-          <button type="button" id="btn-drive-sync" class="btn btn-primary btn-sm" ${state.driveStatus === 'loading' ? 'disabled' : ''}>
-            ${state.driveStatus === 'error' ? 'Reintentar Drive' : tplState.hasToken ? 'Verificar / Actualizar plantilla' : 'Conectar Google Drive'}
-          </button>
-          <button type="button" id="btn-drive-reauth" class="btn btn-outline-blue btn-sm" ${state.driveStatus === 'loading' ? 'disabled' : ''}>
-            Volver a autorizar
-          </button>
-          <label class="btn btn-soft btn-sm" style="cursor:pointer;">
-            <span>Subir .docx local</span>
+          <label class="${btnClass}" style="cursor:pointer;">
+            <span>${btnLabel}</span>
             <input type="file" id="input-local-docx" accept=".docx" style="display:none;" />
           </label>
         </div>
@@ -528,26 +467,7 @@ export function renderBoletinesView(container, { navigateTo }) {
     `;
   }
 
-  function wireDriveBannerListeners() {
-    document.getElementById('btn-drive-sync')?.addEventListener('click', () => {
-      handleConnectOrVerifyDrive({ forceSearch: false });
-    });
-
-    document.getElementById('btn-drive-reauth')?.addEventListener('click', async () => {
-      state.driveStatus = 'loading';
-      state.driveError = '';
-      render();
-      try {
-        await authorizeGoogleDrive();
-        await handleConnectOrVerifyDrive({ forceSearch: true });
-      } catch (error) {
-        state.driveStatus = 'error';
-        state.driveError = error?.message || 'No se pudo autorizar Google Drive.';
-        showToast({ title: 'Autorización cancelada', message: state.driveError, type: 'warning' });
-        if (isMounted()) render();
-      }
-    });
-
+  function wireTemplateBannerListeners() {
     document.getElementById('input-local-docx')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -558,10 +478,8 @@ export function renderBoletinesView(container, { navigateTo }) {
           throw new Error('El archivo seleccionado no es un documento Word (.docx) válido.');
         }
         setManualTemplateBuffer(buffer, file.name);
-        state.driveStatus = 'ready';
-        state.driveError = '';
         showToast({
-          title: 'Plantilla local cargada',
+          title: 'Formato cargado',
           message: `Se usará «${file.name}» para generar los boletines.`,
           type: 'success',
         });
@@ -587,7 +505,7 @@ export function renderBoletinesView(container, { navigateTo }) {
           <div>
             <h1 class="page-header__title">Boletines Descriptivos</h1>
             <p class="page-header__subtitle">
-              ${escapeHtml(MOMENTO_PEDAGOGICO)} · Configura indicadores por grado, evalúa estudiantes y genera archivos Word oficiales.
+              ${escapeHtml(MOMENTO_PEDAGOGICO)} · Sube tu formato Word, configura indicadores por grado y genera los boletines de Sección U.
             </p>
           </div>
           <button type="button" id="btn-crear-boletin" class="btn btn-primary">
@@ -599,7 +517,7 @@ export function renderBoletinesView(container, { navigateTo }) {
           </button>
         </div>
 
-        ${renderDriveBannerHtml()}
+        ${renderTemplateBannerHtml()}
 
         <section class="ed-card section-card">
           <div class="section-card__head">
@@ -686,7 +604,7 @@ export function renderBoletinesView(container, { navigateTo }) {
       </div>
     `;
 
-    wireDriveBannerListeners();
+    wireTemplateBannerListeners();
 
     document.getElementById('btn-crear-boletin')?.addEventListener('click', startNewBoletin);
     document.getElementById('btn-crear-boletin-empty')?.addEventListener('click', startNewBoletin);
@@ -876,7 +794,7 @@ export function renderBoletinesView(container, { navigateTo }) {
       if (!uid) return;
 
       const grado = document.getElementById('w-grado')?.value || GRADOS_BOLETIN[0];
-      const seccion = document.getElementById('w-seccion')?.value || 'A';
+      const seccion = document.getElementById('w-seccion')?.value || SECCIONES_BOLETIN[0] || 'U';
       const cantidad = Math.min(
         60,
         Math.max(1, parseInt(document.getElementById('w-cantidad')?.value || '8', 10) || 8)
@@ -907,8 +825,7 @@ export function renderBoletinesView(container, { navigateTo }) {
             createEmptyEstudiante(i + 1, state.indicadoresBase, boletinId, uid)
           );
 
-          const batch = writeBatch(db);
-          batch.set(newRef, {
+          await setDoc(newRef, {
             ownerUid: uid,
             grado: truncateText(grado, 30),
             seccion: truncateText(seccion, 20),
@@ -920,52 +837,25 @@ export function renderBoletinesView(container, { navigateTo }) {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-
-          for (const est of state.students) {
-            const estRef = doc(db, 'boletines', boletinId, 'estudiantes', `est_${est.orden}`);
-            batch.set(estRef, {
-              boletinId,
-              ownerUid: uid,
-              orden: est.orden,
-              nombre: '',
-              observaciones: '',
-              completo: false,
-              ser: est.ser,
-              areas: est.areas,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          }
-
-          await batch.commit();
         } else {
           // Ajustar cantidad de estudiantes si cambió
           const boletinId = state.activeBoletinId;
           const prevLen = state.students.length;
-          const batch = writeBatch(db);
 
           if (cantidad > prevLen) {
             for (let i = prevLen + 1; i <= cantidad; i++) {
-              const newEst = createEmptyEstudiante(i, state.indicadoresBase, boletinId, uid);
-              state.students.push(newEst);
-              const estRef = doc(db, 'boletines', boletinId, 'estudiantes', `est_${i}`);
-              batch.set(estRef, {
-                boletinId,
-                ownerUid: uid,
-                orden: i,
-                nombre: '',
-                observaciones: '',
-                completo: false,
-                ser: newEst.ser,
-                areas: newEst.areas,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              });
+              state.students.push(
+                createEmptyEstudiante(i, state.indicadoresBase, boletinId, uid)
+              );
             }
           } else if (cantidad < prevLen) {
             const removed = state.students.splice(cantidad);
             for (const rem of removed) {
-              batch.delete(doc(db, 'boletines', boletinId, 'estudiantes', `est_${rem.orden}`));
+              try {
+                await deleteDoc(doc(db, 'boletines', boletinId, 'estudiantes', `est_${rem.orden}`));
+              } catch {
+                // Ignorar si ese estudiante aún no tenía documento guardado en Firestore
+              }
             }
             if (state.currentStudentIdx >= cantidad) {
               state.currentStudentIdx = Math.max(0, cantidad - 1);
@@ -973,7 +863,7 @@ export function renderBoletinesView(container, { navigateTo }) {
           }
 
           const { completosCount, nextStatus } = computeBatchProgress();
-          batch.update(doc(db, 'boletines', boletinId), {
+          await updateDoc(doc(db, 'boletines', boletinId), {
             grado: truncateText(grado, 30),
             seccion: truncateText(seccion, 20),
             cantidadEstudiantes: cantidad,
@@ -981,7 +871,6 @@ export function renderBoletinesView(container, { navigateTo }) {
             status: nextStatus,
             updatedAt: serverTimestamp(),
           });
-          await batch.commit();
         }
 
         state.step = 2;
@@ -1120,8 +1009,7 @@ export function renderBoletinesView(container, { navigateTo }) {
 
         await saveGradeIndicatorsToFirestore(state.formGrado, nextBase);
 
-        const batch = writeBatch(db);
-        batch.update(doc(db, 'boletines', boletinId), {
+        await updateDoc(doc(db, 'boletines', boletinId), {
           indicadoresBase: cloneIndicadoresBase(nextBase),
           updatedAt: serverTimestamp(),
         });
@@ -1133,16 +1021,34 @@ export function renderBoletinesView(container, { navigateTo }) {
               est.areas[area.code].comp = nextBase.areas[area.code].comp;
               est.areas[area.code].ind = [...nextBase.areas[area.code].ind];
             }
-            const estRef = doc(db, 'boletines', boletinId, 'estudiantes', `est_${est.orden}`);
-            batch.update(estRef, {
-              ser: est.ser,
-              areas: est.areas,
-              updatedAt: serverTimestamp(),
+          }
+
+          const existingSnap = await getDocs(
+            query(
+              collection(db, 'boletines', boletinId, 'estudiantes'),
+              where('ownerUid', '==', uid)
+            )
+          );
+          const existingIds = new Set();
+          existingSnap.forEach((d) => existingIds.add(d.id));
+
+          const docsToUpdate = state.students.filter((est) =>
+            existingIds.has(`est_${est.orden}`)
+          );
+          for (let i = 0; i < docsToUpdate.length; i += 4) {
+            const chunk = docsToUpdate.slice(i, i + 4);
+            const batch = writeBatch(db);
+            chunk.forEach((est) => {
+              const estRef = doc(db, 'boletines', boletinId, 'estudiantes', `est_${est.orden}`);
+              batch.update(estRef, {
+                ser: est.ser,
+                areas: est.areas,
+                updatedAt: serverTimestamp(),
+              });
             });
+            await batch.commit();
           }
         }
-
-        await batch.commit();
 
         showToast({
           title: 'Indicadores guardados',
@@ -1568,11 +1474,14 @@ export function renderBoletinesView(container, { navigateTo }) {
 
     const incompleteRows = rows.filter((r) => !r.val.completo);
     const allValid = rows.length > 0 && incompleteRows.length === 0;
+    const tplState = getCachedTemplateState();
+    const hasTemplate = tplState.hasBuffer;
+    const canGenerate = allValid && hasTemplate;
 
     container.innerHTML = `
       <div class="view-animate">
         ${renderWizardHeaderHtml()}
-        ${renderDriveBannerHtml()}
+        ${renderTemplateBannerHtml()}
 
         <section class="ed-card section-card" style="margin-bottom:20px;">
           <div class="section-card__head">
@@ -1582,7 +1491,7 @@ export function renderBoletinesView(container, { navigateTo }) {
                 Verifica que todos los estudiantes tengan sus apellidos y nombres completos y todas las escalas marcadas antes de generar los archivos Word.
               </p>
             </div>
-            <button type="button" id="step4-generate-btn" class="btn btn-yellow" ${allValid ? '' : 'disabled'}>
+            <button type="button" id="step4-generate-btn" class="btn btn-yellow" ${canGenerate ? '' : 'disabled'}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="7 10 12 15 17 10" />
@@ -1599,9 +1508,15 @@ export function renderBoletinesView(container, { navigateTo }) {
               Faltan datos en ${incompleteRows.length} estudiante(s). Completa el nombre y todas las escalas (5 de Ser y Convivir y ${TOTAL_AREA_SCALES} de Áreas) para habilitar la generación.
             </div>
           `
+              : !hasTemplate
+              ? `
+            <div class="auth-feedback-banner auth-feedback-banner--error" style="margin-bottom:16px;">
+              Todos los ${rows.length} estudiantes están completos. Sube tu formato Word (.docx) en el recuadro superior para habilitar la generación.
+            </div>
+          `
               : `
             <div class="auth-feedback-banner auth-feedback-banner--info" style="margin-bottom:16px;">
-              Todos los ${rows.length} estudiantes están completos. Haz clic en «Generar boletines» para descargar la plantilla oficial desde Google Drive y generar los archivos .docx.
+              Todos los ${rows.length} estudiantes están completos y el formato Word está cargado. Haz clic en «Generar boletines» para crear los archivos .docx.
             </div>
           `
           }
@@ -1657,7 +1572,7 @@ export function renderBoletinesView(container, { navigateTo }) {
         </section>
 
         ${
-          state.generatedReady && allValid
+          state.generatedReady && allValid && hasTemplate
             ? `
           <section class="ed-card section-card">
             <div class="section-card__head">
@@ -1719,7 +1634,7 @@ export function renderBoletinesView(container, { navigateTo }) {
     `;
 
     wireWizardHeaderListeners();
-    wireDriveBannerListeners();
+    wireTemplateBannerListeners();
 
     container.querySelectorAll('[data-step4-edit]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1740,13 +1655,17 @@ export function renderBoletinesView(container, { navigateTo }) {
       await refreshBoletinesList();
     });
 
-    async function ensureTemplateBuffer() {
-      const tplState = getCachedTemplateState();
-      if (tplState.hasBuffer) {
-        const res = await fetchTemplateFromGoogleDrive({ uid: auth.currentUser?.uid });
-        return res.buffer;
+    function ensureTemplateBuffer() {
+      const buffer = getCachedTemplateBuffer();
+      if (!buffer) {
+        showToast({
+          title: 'Falta el formato .docx',
+          message: 'Debes subir primero tu formato Word (.docx) en el recuadro superior.',
+          type: 'warning',
+        });
+        return null;
       }
-      return await handleConnectOrVerifyDrive({ forceSearch: false });
+      return buffer;
     }
 
     document.getElementById('step4-generate-btn')?.addEventListener('click', async () => {
@@ -1758,7 +1677,7 @@ export function renderBoletinesView(container, { navigateTo }) {
       }
 
       try {
-        const templateBuffer = await ensureTemplateBuffer();
+        const templateBuffer = ensureTemplateBuffer();
         if (!templateBuffer) {
           return;
         }
@@ -1808,7 +1727,7 @@ export function renderBoletinesView(container, { navigateTo }) {
         const est = state.students[sIdx];
         if (!est) return;
         try {
-          const templateBuffer = await ensureTemplateBuffer();
+          const templateBuffer = ensureTemplateBuffer();
           if (!templateBuffer) return;
           const blob = generateStudentDocxBlob(
             templateBuffer,
@@ -1832,7 +1751,7 @@ export function renderBoletinesView(container, { navigateTo }) {
       const zipBtn = document.getElementById('btn-download-zip');
       if (zipBtn) zipBtn.disabled = true;
       try {
-        const templateBuffer = await ensureTemplateBuffer();
+        const templateBuffer = ensureTemplateBuffer();
         if (!templateBuffer) return;
         await generateAndDownloadAllZip(
           templateBuffer,
@@ -1881,6 +1800,6 @@ export function renderBoletinesView(container, { navigateTo }) {
     }
   }
 
-  initDriveAndList();
+  refreshBoletinesList();
   render();
 }
