@@ -3,6 +3,7 @@
   "appId": "1:149509197812:web:87c3d7dea94b0fe86ef3a1",
   "apiKey": "AIzaSyAXZQZ3ix81SHIOmiKl8Rast0xnHKXQkzM",
   "authDomain": "thinking-obelisk-tlcf1.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-edureportiedorot-fe791e68-cd22-48e6-a098-d57a564f1de8",
   "storageBucket": "thinking-obelisk-tlcf1.firebasestorage.app",
   "messagingSenderId": "149509197812",
   "measurementId": "",
