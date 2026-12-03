@@ -1099,8 +1099,8 @@ export function renderBoletinesView(container, { navigateTo }) {
         showToast({
           title: 'No se pudieron guardar los indicadores',
           message: isPermError
-            ? 'Permisos insuficientes en Firestore para guardar estos indicadores.'
-            : 'Ocurrió un error al guardar los indicadores en Firestore. Intenta nuevamente.',
+            ? `Permisos insuficientes en Firestore (${step2Path}).`
+            : `No se pudieron guardar los indicadores (${step2Path}).`,
           type: 'warning',
         });
         handleFirestoreError(error, step2Op, step2Path);
