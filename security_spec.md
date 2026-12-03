@@ -22,3 +22,5 @@
 10. **TitularLookup Scraping**: Listing `/titularesLookup` -> `PERMISSION_DENIED`.
 11. **Terminal State Bypass**: Updating a record after `status == "Incluido en Boletín"` as a non-admin -> `PERMISSION_DENIED`.
 12. **Blanket List Scraping**: Listing `/academicRecords` without scoping to `senderUid == auth.uid` or `recipientUid == auth.uid` -> `PERMISSION_DENIED`.
+13. **Boletines Role & Ownership Gate**: Only verified admins or users with `rol == "titular"` who match `ownerUid == request.auth.uid` may read, list, create, update, or delete `/boletines`, `/boletines/{boletinId}/estudiantes`, `/boletinIndicadores`, and `/boletinConfig`; `asignatura` teachers are denied access.
+14. **Master Gate on Student Subcollection**: Creating or updating `/boletines/{boletinId}/estudiantes/{estudianteId}` requires the parent `/boletines/{boletinId}` document to exist and belong to `request.auth.uid` (or `isAdmin()`).

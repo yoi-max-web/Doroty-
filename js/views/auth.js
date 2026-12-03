@@ -2,6 +2,7 @@ import {
   auth,
   db,
   googleProvider,
+  GoogleAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -12,6 +13,7 @@ import {
   setDoc,
   serverTimestamp,
 } from '../firebase.js';
+import { setDriveAccessToken } from '../driveTemplate.js';
 import { appState, sha256Email, truncateText } from '../state.js';
 import { openModal, closeModal, showToast, escapeHtml } from '../ui.js';
 
@@ -143,7 +145,11 @@ export function initAuthController({ loginIntentRoleRef, registrationLockRef, on
     loginIntentRoleRef.current = null;
 
     try {
-      await signInWithPopup(auth, googleProvider);
+      const result = await signInWithPopup(auth, googleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        setDriveAccessToken(credential.accessToken);
+      }
     } catch (error) {
       loginIntentRoleRef.current = null;
       if (feedback) {

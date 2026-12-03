@@ -51,6 +51,10 @@ service cloud.firestore {
         get(/databases/$(database)/documents/usuarios/$(uid)).data.rol == roleName;
     }
 
+    function isTitularOrAdmin() {
+      return hasRole(request.auth.uid, 'titular') || isAdmin();
+    }
+
     function isValidGroup(group) {
       return group is string && group in ['6°A', '7°B', '8°A', '9°B', '10°A', '11°A'];
     }
@@ -65,6 +69,17 @@ service cloud.firestore {
 
     function isValidRecordStatus(status) {
       return status is string && status in ['Pendiente de Revisión', 'Revisado', 'Incluido en Boletín'];
+    }
+
+    function isValidBoletinStatus(status) {
+      return status is string && status in ['borrador', 'completo', 'generado'];
+    }
+
+    function isValidTextList(arr, len, maxItemLen) {
+      return arr is list &&
+        arr.size() == len &&
+        arr[0] is string && arr[0].size() <= maxItemLen &&
+        arr[len - 1] is string && arr[len - 1].size() <= maxItemLen;
     }
 
     // -------------------------------------------------------------------------
@@ -185,6 +200,141 @@ service cloud.firestore {
         data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
         data.detail is string && data.detail.size() >= 2 && data.detail.size() <= 300 &&
         data.read is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBoletinConfig(data) {
+      return data.keys().hasAll([
+          'uid', 'folderId', 'folderName', 'templateFileId',
+          'templateFileName', 'templateMimeType', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'folderId', 'folderName', 'templateFileId',
+          'templateFileName', 'templateMimeType', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.folderId is string && data.folderId.size() >= 1 && data.folderId.size() <= 128 &&
+        data.folderName is string && data.folderName.size() >= 1 && data.folderName.size() <= 120 &&
+        data.templateFileId is string && data.templateFileId.size() >= 1 && data.templateFileId.size() <= 128 &&
+        data.templateFileName is string && data.templateFileName.size() >= 1 && data.templateFileName.size() <= 200 &&
+        data.templateMimeType is string && data.templateMimeType.size() >= 1 && data.templateMimeType.size() <= 160 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAreaConfig(area, expectedRows) {
+      return area is map &&
+        area.keys().hasAll(['comp', 'ind']) &&
+        area.keys().hasOnly(['comp', 'ind']) &&
+        area.comp is string && area.comp.size() <= 800 &&
+        isValidTextList(area.ind, expectedRows, 600);
+    }
+
+    function isValidIndicadoresAreasMap(areas) {
+      return areas is map &&
+        areas.keys().hasAll(['len', 'ing', 'mat', 'cn', 'cs', 'ef', 'cul']) &&
+        areas.keys().hasOnly(['len', 'ing', 'mat', 'cn', 'cs', 'ef', 'cul']) &&
+        isValidAreaConfig(areas.len, 6) &&
+        isValidAreaConfig(areas.ing, 5) &&
+        isValidAreaConfig(areas.mat, 5) &&
+        isValidAreaConfig(areas.cn, 6) &&
+        isValidAreaConfig(areas.cs, 6) &&
+        isValidAreaConfig(areas.ef, 5) &&
+        isValidAreaConfig(areas.cul, 5);
+    }
+
+    function isValidIndicadoresBase(base) {
+      return base is map &&
+        base.keys().hasAll(['ser', 'areas']) &&
+        base.keys().hasOnly(['ser', 'areas']) &&
+        isValidTextList(base.ser, 5, 600) &&
+        isValidIndicadoresAreasMap(base.areas);
+    }
+
+    function isValidBoletinIndicadorTemplate(data) {
+      return data.keys().hasAll(['ownerUid', 'grado', 'ser', 'areas', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerUid', 'grado', 'ser', 'areas', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerUid) &&
+        data.ownerUid == request.auth.uid &&
+        data.grado is string && data.grado.size() >= 1 && data.grado.size() <= 30 &&
+        isValidTextList(data.ser, 5, 600) &&
+        isValidIndicadoresAreasMap(data.areas) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBoletinBatch(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'grado', 'seccion', 'momento', 'cantidadEstudiantes',
+          'completosCount', 'status', 'indicadoresBase', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid', 'grado', 'seccion', 'momento', 'cantidadEstudiantes',
+          'completosCount', 'status', 'indicadoresBase', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerUid) &&
+        data.ownerUid == request.auth.uid &&
+        data.grado is string && data.grado.size() >= 1 && data.grado.size() <= 30 &&
+        data.seccion is string && data.seccion.size() >= 1 && data.seccion.size() <= 20 &&
+        data.momento is string && data.momento.size() >= 4 && data.momento.size() <= 80 &&
+        data.cantidadEstudiantes is int && data.cantidadEstudiantes >= 1 && data.cantidadEstudiantes <= 60 &&
+        data.completosCount is int && data.completosCount >= 0 && data.completosCount <= 60 &&
+        isValidBoletinStatus(data.status) &&
+        isValidIndicadoresBase(data.indicadoresBase) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEstudianteSer(ser) {
+      return ser is map &&
+        ser.keys().hasAll(['ind', 'escalas']) &&
+        ser.keys().hasOnly(['ind', 'escalas']) &&
+        isValidTextList(ser.ind, 5, 600) &&
+        isValidTextList(ser.escalas, 5, 30);
+    }
+
+    function isValidEstudianteArea(area, expectedRows) {
+      return area is map &&
+        area.keys().hasAll(['comp', 'ind', 'escalas']) &&
+        area.keys().hasOnly(['comp', 'ind', 'escalas']) &&
+        area.comp is string && area.comp.size() <= 800 &&
+        isValidTextList(area.ind, expectedRows, 600) &&
+        isValidTextList(area.escalas, expectedRows, 20);
+    }
+
+    function isValidEstudianteAreasMap(areas) {
+      return areas is map &&
+        areas.keys().hasAll(['len', 'ing', 'mat', 'cn', 'cs', 'ef', 'cul']) &&
+        areas.keys().hasOnly(['len', 'ing', 'mat', 'cn', 'cs', 'ef', 'cul']) &&
+        isValidEstudianteArea(areas.len, 6) &&
+        isValidEstudianteArea(areas.ing, 5) &&
+        isValidEstudianteArea(areas.mat, 5) &&
+        isValidEstudianteArea(areas.cn, 6) &&
+        isValidEstudianteArea(areas.cs, 6) &&
+        isValidEstudianteArea(areas.ef, 5) &&
+        isValidEstudianteArea(areas.cul, 5);
+    }
+
+    function isValidBoletinEstudiante(data, expectedBoletinId) {
+      return data.keys().hasAll([
+          'boletinId', 'ownerUid', 'orden', 'nombre', 'observaciones',
+          'completo', 'ser', 'areas', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'boletinId', 'ownerUid', 'orden', 'nombre', 'observaciones',
+          'completo', 'ser', 'areas', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.boletinId) &&
+        data.boletinId == expectedBoletinId &&
+        isValidId(data.ownerUid) &&
+        data.ownerUid == request.auth.uid &&
+        data.orden is int && data.orden >= 1 && data.orden <= 60 &&
+        data.nombre is string && data.nombre.size() <= 140 &&
+        data.observaciones is string && data.observaciones.size() <= 1000 &&
+        data.completo is bool &&
+        isValidEstudianteSer(data.ser) &&
+        isValidEstudianteAreasMap(data.areas) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -348,6 +498,122 @@ service cloud.firestore {
       allow delete: if isValidId(notificationId) && isSignedIn() && (
         existing().recipientUid == request.auth.uid || isAdmin()
       );
+    }
+
+    // Configuración en caché de Google Drive (ID del archivo plantilla) para Titular / Admin
+    match /boletinConfig/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId) && isTitularOrAdmin();
+      allow list: if false;
+      allow create, update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidBoletinConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isTitularOrAdmin();
+      allow delete: if isValidId(userId) && isOwner(userId) && isTitularOrAdmin();
+    }
+
+    // Indicadores y competencias reutilizables por grado para boletines descriptivos
+    match /boletinIndicadores/{templateId} {
+      allow get: if isValidId(templateId) && isSignedIn() && (
+        existing().ownerUid == request.auth.uid || isAdmin()
+      ) && isTitularOrAdmin();
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isValidId(templateId) &&
+        isSignedIn() &&
+        isValidBoletinIndicadorTemplate(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTitularOrAdmin();
+      allow update: if isValidId(templateId) &&
+        isSignedIn() &&
+        isValidBoletinIndicadorTemplate(incoming()) &&
+        (existing().ownerUid == request.auth.uid || isAdmin()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().grado == existing().grado &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['ser', 'areas', 'updatedAt']) &&
+        isTitularOrAdmin();
+      allow delete: if isValidId(templateId) && isSignedIn() && (
+        existing().ownerUid == request.auth.uid || isAdmin()
+      ) && isTitularOrAdmin();
+    }
+
+    // Lotes de boletines por grado y sección + subcolección de estudiantes
+    match /boletines/{boletinId} {
+      allow get: if isValidId(boletinId) && isSignedIn() && (
+        existing().ownerUid == request.auth.uid || isAdmin()
+      ) && isTitularOrAdmin();
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isValidId(boletinId) &&
+        isSignedIn() &&
+        isValidBoletinBatch(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isTitularOrAdmin();
+      allow update: if isValidId(boletinId) &&
+        isSignedIn() &&
+        isValidBoletinBatch(incoming()) &&
+        (existing().ownerUid == request.auth.uid || isAdmin()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'grado', 'seccion', 'momento', 'cantidadEstudiantes',
+          'completosCount', 'status', 'indicadoresBase', 'updatedAt'
+        ]) &&
+        isTitularOrAdmin();
+      allow delete: if isValidId(boletinId) && isSignedIn() && (
+        existing().ownerUid == request.auth.uid || isAdmin()
+      ) && isTitularOrAdmin();
+
+      match /estudiantes/{estudianteId} {
+        allow get: if isValidId(boletinId) &&
+          isValidId(estudianteId) &&
+          isSignedIn() &&
+          exists(/databases/$(database)/documents/boletines/$(boletinId)) &&
+          (
+            get(/databases/$(database)/documents/boletines/$(boletinId)).data.ownerUid == request.auth.uid ||
+            isAdmin()
+          ) &&
+          isTitularOrAdmin();
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+        allow create: if isValidId(boletinId) &&
+          isValidId(estudianteId) &&
+          isSignedIn() &&
+          isValidBoletinEstudiante(incoming(), boletinId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/boletines/$(boletinId)) &&
+          (
+            getAfter(/databases/$(database)/documents/boletines/$(boletinId)).data.ownerUid == request.auth.uid ||
+            isAdmin()
+          ) &&
+          isTitularOrAdmin();
+        allow update: if isValidId(boletinId) &&
+          isValidId(estudianteId) &&
+          isSignedIn() &&
+          isValidBoletinEstudiante(incoming(), boletinId) &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          incoming().boletinId == existing().boletinId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'orden', 'nombre', 'observaciones', 'completo', 'ser', 'areas', 'updatedAt'
+          ]) &&
+          exists(/databases/$(database)/documents/boletines/$(boletinId)) &&
+          (
+            get(/databases/$(database)/documents/boletines/$(boletinId)).data.ownerUid == request.auth.uid ||
+            isAdmin()
+          ) &&
+          isTitularOrAdmin();
+        allow delete: if isValidId(boletinId) &&
+          isValidId(estudianteId) &&
+          isSignedIn() &&
+          (existing().ownerUid == request.auth.uid || isAdmin()) &&
+          isTitularOrAdmin();
+      }
     }
   }
 }

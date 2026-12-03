@@ -334,6 +334,195 @@
         }
       },
       "required": ["recipientUid", "title", "detail", "read", "createdAt", "updatedAt"]
+    },
+    "BoletinConfig": {
+      "title": "BoletinConfig",
+      "description": "Cache del ID y metadatos de la plantilla Word oficial encontrada en Google Drive.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 4,
+          "maxLength": 128,
+          "description": "UID del titular/administrador propietario."
+        },
+        "folderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "ID de la carpeta Doroty en Google Drive."
+        },
+        "folderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nombre de la carpeta encontrada en Drive."
+        },
+        "templateFileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "ID del archivo .docx plantilla en Google Drive."
+        },
+        "templateFileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Nombre del archivo plantilla en Google Drive."
+        },
+        "templateMimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Tipo MIME del archivo en Google Drive."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de actualización asignada por el servidor."
+        }
+      },
+      "required": ["uid", "folderId", "folderName", "templateFileId", "templateFileName", "templateMimeType", "updatedAt"]
+    },
+    "BoletinIndicadorTemplate": {
+      "title": "BoletinIndicadorTemplate",
+      "description": "Plantilla reutilizable de indicadores de Ser y Convivir y competencias/indicadores por área para un grado.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 4,
+          "maxLength": 128,
+          "description": "UID del titular/administrador."
+        },
+        "grado": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "Grado escolar asociado."
+        },
+        "ser": {
+          "type": "array",
+          "description": "5 textos de indicadores para Ser y Convivir."
+        },
+        "areas": {
+          "type": "object",
+          "description": "Mapa por código de área (len, ing, mat, cn, cs, ef, cul) con competencia (comp) e indicadores (ind)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "grado", "ser", "areas", "createdAt", "updatedAt"]
+    },
+    "BoletinBatch": {
+      "title": "BoletinBatch",
+      "description": "Lote de boletines descriptivos por grado y sección.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 4,
+          "maxLength": 128
+        },
+        "grado": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "seccion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "momento": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 80
+        },
+        "cantidadEstudiantes": {
+          "type": "integer"
+        },
+        "completosCount": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["borrador", "completo", "generado"],
+          "maxLength": 20
+        },
+        "indicadoresBase": {
+          "type": "object",
+          "description": "Textos base configurados para este lote de boletines."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "grado", "seccion", "momento", "cantidadEstudiantes", "completosCount", "status", "indicadoresBase", "createdAt", "updatedAt"]
+    },
+    "BoletinEstudiante": {
+      "title": "BoletinEstudiante",
+      "description": "Registro individual de un estudiante dentro de un lote de boletines descriptivos.",
+      "type": "object",
+      "properties": {
+        "boletinId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ownerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 4,
+          "maxLength": 128
+        },
+        "orden": {
+          "type": "integer"
+        },
+        "nombre": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "observaciones": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "completo": {
+          "type": "boolean"
+        },
+        "ser": {
+          "type": "object",
+          "description": "Indicadores y escalas marcadas de Ser y Convivir."
+        },
+        "areas": {
+          "type": "object",
+          "description": "Competencias, indicadores y escalas marcadas de las 7 áreas."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["boletinId", "ownerUid", "orden", "nombre", "observaciones", "completo", "ser", "areas", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -356,6 +545,22 @@
     "/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/Notification" },
       "description": "Notificaciones dirigidas al titular destinatario."
+    },
+    "/boletinConfig/{userId}": {
+      "schema": { "$ref": "#/entities/BoletinConfig" },
+      "description": "ID y metadatos en caché de la plantilla Word oficial en Google Drive."
+    },
+    "/boletinIndicadores/{templateId}": {
+      "schema": { "$ref": "#/entities/BoletinIndicadorTemplate" },
+      "description": "Competencias e indicadores reutilizables por grado para boletines descriptivos."
+    },
+    "/boletines/{boletinId}": {
+      "schema": { "$ref": "#/entities/BoletinBatch" },
+      "description": "Boletines descriptivos creados por grado y sección."
+    },
+    "/boletines/{boletinId}/estudiantes/{estudianteId}": {
+      "schema": { "$ref": "#/entities/BoletinEstudiante" },
+      "description": "Estudiantes, indicadores editables y escalas valorativas dentro de un boletín."
     }
   }
 }
